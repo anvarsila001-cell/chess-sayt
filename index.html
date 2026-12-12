@@ -80,7 +80,6 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:11px 10px
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.stat{background:var(--input-bg);border:1px solid var(--line);padding:12px;text-align:center}.stat b{display:block;font-size:28px;color:var(--gold)}.stat span{font:11px var(--mono);letter-spacing:.2em;color:var(--mute);text-transform:uppercase}
 .ph{display:flex;gap:16px;align-items:center}
 
-/* MATCH ROOM & CHESS.COM BOARD STYLES */
 .room-wrap{display:grid;grid-template-columns:minmax(280px,520px) 1fr;gap:20px;align-items:start}
 .board-box{background:#262421;padding:12px;border:1px solid var(--line);border-radius:4px}
 .p-bar{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:#1a1108;border:1px solid var(--line);margin:6px 0}
@@ -93,7 +92,6 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:11px 10px
 .sq.l{background:#ebecd0}
 .sq.d{background:#779556}
 .sq.sel{background:#f6f669 !important}
-.sq.last{background:rgba(245,246,130,0.65) !important}
 .sq.hint::after{content:"";width:28%;height:28%;background:rgba(0,0,0,0.22);border-radius:50%;position:absolute}
 .sq img{width:86%;height:86%;pointer-events:none;transition:transform .08s}
 .moves-list{height:240px;overflow-y:auto;background:var(--input-bg);border:1px solid var(--line);padding:10px;font:13px var(--mono);display:grid;grid-template-columns:40px 1fr 1fr;gap:4px;align-content:start}
@@ -109,13 +107,13 @@ nav a.adm{font-size:11px;color:var(--mute);margin-top:14px;padding:8px 14px}nav 
 <aside><div class="logo"><div class="lg">♞</div><div class="lt"><b>AAA</b><small>CHESSLEAGUE</small></div></div><nav><a href="#home" id="n-home"><span class="ic">⌂</span>Bosh sahifa</a><a href="#standings" id="n-standings"><span class="ic">🏆</span>Turnir jadvali</a><a href="#join" id="n-join"><span class="ic">✚</span>Qatnashish</a><a href="#players" id="n-players"><span class="ic">♟</span>O‘yinchilar</a><a href="#admin" class="adm" id="n-admin"><span class="ic">⚙</span>Admin</a></nav>
 <div style="margin-top:16px;padding:0 6px"><button type="button" class="abtn" id="theme-tog" style="width:100%">☀ Yorug‘ rejim</button></div>
 </aside>
-<main id="app"></main>
+<main id="app"><p>Sahifa yuklanmoqda…</p></main>
 <script>
 const SUPABASE_URL = "https://mzpzyneapyyfapgwaion.supabase.co";
 const SUPABASE_KEY = "sb_publishable_jM7kvhp6D7GQJILPSTZMBQ_uZG3PvLd";
 const H={apikey:SUPABASE_KEY,"Content-Type":"application/json"};
 if(!SUPABASE_KEY.startsWith("sb_"))H.Authorization="Bearer "+SUPABASE_KEY;
-const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const esc=s=>String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const flag=c=>/^[a-z]{2}$/i.test(c||"")?`<img src="https://flagcdn.com/w20/${c.toLowerCase()}.png" width="20" alt="${c.toUpperCase()}" style="vertical-align:middle" onerror="this.style.display='none'">`:"";
 const CC="https://api.chess.com/pub/player/";
 
@@ -140,7 +138,6 @@ const PIECE_IMG={
   bK:"https://images.chesscomfiles.com/chess-themes/pieces/neo/150/bk.png"
 };
 
-/* 5. TELEGRAM BOT NOTIFICATION HELPER */
 let TG_TOKEN="",TG_CHAT="";
 try{TG_TOKEN=localStorage.getItem("tg_tok")||"";TG_CHAT=localStorage.getItem("tg_chat")||""}catch(e){}
 async function sendTelegram(text){
@@ -154,7 +151,6 @@ async function sendTelegram(text){
   }catch(e){}
 }
 
-/* 1. CHESS.COM API HELPERS (PROFILE, STATS, LATEST GAME) */
 async function chess(u,tries=2){
   for(let t=1;;t++){
     try{
@@ -252,7 +248,7 @@ async function loadVotes(){
 const exp=(a,b)=>1/(1+10**((b-a)/400));
 function odds(a,b){const e=exp(a,b),d=.3*(1-Math.abs(2*e-1));return{a:Math.round((e-d/2)*100),d:Math.round(d*100),b:Math.round((1-e-d/2)*100)}}
 const mkey=(a,b)=>[a.u,b.u].sort().join("|");
-const av=p=>`<div class="av" style="${p.avatar?`background-image:url('${esc(p.avatar)}')`:""}">${p.avatar?"":esc(p.name[0].toUpperCase())}</div>`;
+const av=p=>`<div class="av" style="${p.avatar?`background-image:url('${esc(p.avatar)}')`:""}">${p.avatar?"":esc((p.name||"?")[0].toUpperCase())}</div>`;
 const prof=p=>"#p/"+encodeURIComponent(p.u);
 function autoTies(){const S=sorted(),n=S.length,t=[];for(let i=0;i<Math.floor(n/2);i++)t.push([S[i],S[n-1-i]]);return t}
 function ties(){
@@ -262,8 +258,8 @@ function ties(){
 }
 const matchOf=k=>MATCHES.find(m=>m.match_key===k||(m.match_key&&m.match_key.toLowerCase()===String(k).toLowerCase()));
 const MON=["yanvar","fevral","mart","aprel","may","iyun","iyul","avgust","sentabr","oktabr","noyabr","dekabr"],p2=n=>String(n).padStart(2,"0");
-const fmtTime=iso=>{const d=new Date(iso);return d.getDate()+"-"+MON[d.getMonth()]+", "+p2(d.getHours())+":"+p2(d.getMinutes())};
-const toLocal=iso=>{const d=new Date(iso);return d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate())+"T"+p2(d.getHours())+":"+p2(d.getMinutes())};
+const fmtTime=iso=>{const d=new Date(iso);return isNaN(d)?String(iso||""):d.getDate()+"-"+MON[d.getMonth()]+", "+p2(d.getHours())+":"+p2(d.getMinutes())};
+const toLocal=iso=>{const d=new Date(iso);return isNaN(d)?"":d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate())+"T"+p2(d.getHours())+":"+p2(d.getMinutes())};
 function status(m){
   if(!m||!m.starts_at)return"VAQT BELGILANMAGAN";
   if(m.result)return"YAKUNLANGAN ("+m.result+")";
@@ -298,15 +294,15 @@ function voteBox(a,b){
 
 function home(){
   if(!loaded)return"<p>Yuklanmoqda…</p>";
-  if(loadErr)return`<p class="err">${loadErr}</p>`;
+  if(loadErr)return`<p class="err">${esc(loadErr)}</p>`;
   const T=ties();
   if(!T.length)return`<div class="card"><h2>Hali o‘yinchilar yo‘q</h2><p>Kamida 2 ta o‘yinchi kerak. <a href="#join">Qatnashish</a> bo‘limiga o‘ting.</p></div>`;
   if(sel>=T.length)sel=0;
   const S=sorted(),sd=p=>S.findIndex(x=>x.u===p.u)+1,[a,b]=T[sel],o=odds(rate(a),rate(b)),L=mode==="blitz"?"BLITZ":"RAPID";
   const mm=matchOf(mkey(a,b)),tc=mm?.time_control||"10+0";
-  const port=p=>`<a href="${prof(p)}" class="port" style="${p.avatar?`background-image:url('${esc(p.avatar)}')`:""}">${p.avatar?"":esc(p.name[0].toUpperCase())}</a>`;
+  const port=p=>`<a href="${prof(p)}" class="port" style="${p.avatar?`background-image:url('${esc(p.avatar)}')`:""}">${p.avatar?"":esc((p.name||"?")[0].toUpperCase())}</a>`;
   const plate=p=>`<div class="plate"><i class="seed">${sd(p)}</i><div><div class="pn">${esc(p.name)}</div><div class="ps">${flag(p.country)} ${L} ${rate(p)||"—"}</div></div></div>`;
-  const mini=p=>`<span class="mav" style="${p.avatar?`background-image:url('${esc(p.avatar)}')`:""}">${p.avatar?"":esc(p.name[0].toUpperCase())}</span>`;
+  const mini=p=>`<span class="mav" style="${p.avatar?`background-image:url('${esc(p.avatar)}')`:""}">${p.avatar?"":esc((p.name||"?")[0].toUpperCase())}</span>`;
   const mp=(p,r)=>`<div class="mp ${r?"r":""}">${mini(p)}<div><b>${esc(p.name)}</b><span>${flag(p.country)} #${sd(p)}</span></div></div>`;
   return`${banner?`<div class="banner"><i class="bi">♛</i><div><small>SETKA TAYYOR</small><h4>Play-off juftliklari</h4></div><p>${T.length} juftlik reyting bo‘yicha tuzildi</p><a class="bt" href="#standings">TURNIR JADVALI ›</a><button data-close aria-label="Yopish">×</button></div>`:""}
   <div class="sec" style="margin-bottom:10px"><i></i>Play-off <small>1-O‘YIN</small>${toggle()}</div>
@@ -327,7 +323,6 @@ function home(){
   <div><div class="sec"><i></i>Knockout play-off <small>${T.length} JUFTLIK</small></div>${T.map((t,i)=>`<div class="tie ${i===sel?"sel":""}" data-i="${i}"><div class="row"><span class="sn">${sd(t[0])}</span><span class="nm">${flag(t[0].country)} ${esc(t[0].name)}</span><b class="rt">${rate(t[0])}</b></div><div class="row"><span class="sn">${sd(t[1])}</span><span class="nm">${flag(t[1].country)} ${esc(t[1].name)}</span><b class="rt">${rate(t[1])}</b></div></div>`).join("")}</div></div>`;
 }
 
-/* 4. STANDINGS WITH SONNEBORN-BERGER & WIN STREAK (🔥) */
 function standings(){
   if(!loaded)return"<p>Yuklanmoqda…</p>";
   const tcButtons=Object.keys(TC_MAP).map(k=>`<button data-tctab="${k}" class="${tcTab===k?"on":""}">${TC_MAP[k].label}</button>`).join("");
@@ -375,20 +370,23 @@ function standings(){
   </table></div>`;
 }
 
-/* MATCH ROOM LOGIC */
 let roomSel=null;
 const tourEnded=()=>!!(TOURNAMENT_END&&Date.now()>=new Date(TOURNAMENT_END).getTime());
 const fmtClock=sec=>{sec=Math.max(0,Math.floor(sec));return p2(Math.floor(sec/60))+":"+p2(sec%60)};
+
+function safeChess(fen){
+  try{return typeof Chess==="function"?new Chess(fen||undefined):null}catch(e){return null}
+}
 
 function calcClocks(m){
   const tc=TC_MAP[m.time_control||"10+0"]||TC_MAP["10+0"];
   let w=m.w_time!=null?m.w_time:tc.base;
   let b=m.b_time!=null?m.b_time:tc.base;
-  if(m.result||!m.starts_at)return{w,b,started:false};
+  if(m.result||!m.starts_at)return{w,b,started:false,turn:"w"};
   const startMs=new Date(m.starts_at).getTime(),now=Date.now();
-  if(now<startMs)return{w,b,started:false};
-  const g=new Chess(m.fen||undefined);
-  const turn=g.turn();
+  if(now<startMs)return{w,b,started:false,turn:"w"};
+  const g=safeChess(m.fen);
+  const turn=g?g.turn():"w";
   const refTime=m.last_move_at?new Date(m.last_move_at).getTime():startMs;
   const elapsed=(now-refTime)/1000;
   if(turn==="w")w-=elapsed; else b-=elapsed;
@@ -396,7 +394,8 @@ function calcClocks(m){
 }
 
 function loadGameState(m){
-  const g=new Chess();
+  const g=safeChess();
+  if(!g)return null;
   if(m.pgn && g.load_pgn(m.pgn))return g;
   if(m.fen)g.load(m.fen);
   return g;
@@ -435,6 +434,7 @@ function room(k){
   const pb=PL.find(p=>p.u===m.player_b)||{u:m.player_b,name:m.player_b};
   const tc=TC_MAP[m.time_control||"10+0"]||TC_MAP["10+0"];
   const g=loadGameState(m);
+  if(!g)return`<div class="card"><h2>Shaxmat moduli yuklanmadi</h2><p class="err">chess.js kutubxonasi yuklanmadi. Sahifani qayta yuklang.</p></div>`;
   const clocks=calcClocks(m);
   if(clocks.started && !m.result){
     if(clocks.w<=0)finishGame(m,"0-1");
@@ -549,7 +549,7 @@ function bindRoom(k){
     if(savingMove)return;
     const clocks=calcClocks(m);
     if(!clocks.started||m.result||tourEnded())return;
-    const g=loadGameState(m);
+    const g=loadGameState(m);if(!g)return;
     const paU=(m.player_a||"").toLowerCase(),pbU=(m.player_b||"").toLowerCase();
     const mySide=activePlayer&&activePlayer===paU?"w":activePlayer&&activePlayer===pbU?"b":null;
     if(!mySide||g.turn()!==mySide)return;
@@ -605,12 +605,11 @@ function bindRoom(k){
 
 function players(){
   if(!loaded)return"<p>Yuklanmoqda…</p>";
-  if(loadErr)return`<p class="err">${loadErr}</p>`;
+  if(loadErr)return`<p class="err">${esc(loadErr)}</p>`;
   return`<h2>O‘yinchilar · ${PL.length} ${toggle()}</h2><div class="card wrap"><table><tr><th>#</th><th>O‘yinchi</th><th>Davlat</th><th>Rapid</th><th>Blitz</th></tr>${sorted().map((p,i)=>`<tr><td>${i+1}</td><td><a href="${prof(p)}">${esc(p.title?p.title+" ":"")}${esc(p.name)}</a>${p.err?`<br><small class="err">${esc(p.err)}</small>`:""}</td><td>${flag(p.country)}</td><td>${p.r||"—"}</td><td>${p.b||"—"}</td></tr>`).join("")}</table></div>`;
 }
 const rec=r=>r&&(r.win!=null)?`${r.win||0} / ${r.draw||0} / ${r.loss||0}`:"—";
 
-/* 3. PLAYER PROFILE WITH MATCH HISTORY & WIN RATE */
 function profile(u){
   if(!loaded)return"<p>Yuklanmoqda…</p>";
   const S=sorted(),i=S.findIndex(p=>p.u===u),p=S[i];
@@ -854,22 +853,27 @@ function bindAdmin(){
   })}
 }
 function render(){
-  const h=location.hash.slice(1),isP=h.startsWith("p/"),isR=h.startsWith("room/"),pg=isP?"players":isR?"home":(["join","players","admin","standings"].includes(h)?h:"home");
-  const title=isP?"PROFIL":isR?"MATCH ROOM":({home:"HOME",standings:"TURNIR JADVALI",join:"QATNASHISH",players:"O‘YINCHILAR",admin:"ADMIN"})[pg];
-  const endBadge=TOURNAMENT_END?(tourEnded()?`<span>🏁 <b>TURNIR TUGADI</b></span>`:`<span>TURNIR TUGASHI: <b>${fmtTime(TOURNAMENT_END).toUpperCase()}</b></span>`):"";
-  document.getElementById("app").innerHTML=`<div class="crumb"><div>AAA-CHESSLEAGUE <span>/</span> <b>${title}</b></div>${endBadge}</div>`+(isP?profile(decodeURIComponent(h.slice(2))):isR?room(decodeURIComponent(h.slice(5))):{home,standings,players,join,admin}[pg]());
-  ["home","standings","join","players","admin"].forEach(k=>document.getElementById("n-"+k).className=k===pg?"on":"");
-  document.querySelectorAll(".tie,.mc").forEach(e=>e.onclick=()=>{sel=+e.dataset.i;render();scrollTo({top:0,behavior:"smooth"})});
-  document.querySelectorAll("[data-close]").forEach(e=>e.onclick=()=>{banner=false;render()});
-  document.querySelectorAll("[data-mode]").forEach(e=>e.onclick=()=>{mode=e.dataset.mode;render()});
-  document.querySelectorAll("[data-tctab]").forEach(e=>e.onclick=()=>{tcTab=e.dataset.tctab;render()});
-  document.querySelectorAll("[data-vote]").forEach(e=>e.onclick=()=>vote(e.dataset.key,e.dataset.vote,e.dataset.a,e.dataset.b));
-  document.querySelectorAll("[data-tie]").forEach(e=>e.onclick=()=>{sel=+e.dataset.tie});
-  applyTheme();
-  const tb=document.getElementById("theme-tog");
-  if(tb)tb.onclick=()=>{THEME=THEME==="light"?"dark":"light";try{localStorage.setItem("theme",THEME)}catch(e){}applyTheme();};
-  bindJoin();bindAdmin();
-  if(isR)bindRoom(decodeURIComponent(h.slice(5)));
+  try{
+    const h=location.hash.slice(1),isP=h.startsWith("p/"),isR=h.startsWith("room/"),pg=isP?"players":isR?"home":(["join","players","admin","standings"].includes(h)?h:"home");
+    const title=isP?"PROFIL":isR?"MATCH ROOM":({home:"HOME",standings:"TURNIR JADVALI",join:"QATNASHISH",players:"O‘YINCHILAR",admin:"ADMIN"})[pg];
+    const endBadge=TOURNAMENT_END?(tourEnded()?`<span>🏁 <b>TURNIR TUGADI</b></span>`:`<span>TURNIR TUGASHI: <b>${fmtTime(TOURNAMENT_END).toUpperCase()}</b></span>`):"";
+    const bodyHtml=isP?profile(decodeURIComponent(h.slice(2))):isR?room(decodeURIComponent(h.slice(5))):{home,standings,players,join,admin}[pg]();
+    document.getElementById("app").innerHTML=`<div class="crumb"><div>AAA-CHESSLEAGUE <span>/</span> <b>${title}</b></div>${endBadge}</div>`+bodyHtml;
+    ["home","standings","join","players","admin"].forEach(k=>document.getElementById("n-"+k).className=k===pg?"on":"");
+    document.querySelectorAll(".tie,.mc").forEach(e=>e.onclick=()=>{sel=+e.dataset.i;render();scrollTo({top:0,behavior:"smooth"})});
+    document.querySelectorAll("[data-close]").forEach(e=>e.onclick=()=>{banner=false;render()});
+    document.querySelectorAll("[data-mode]").forEach(e=>e.onclick=()=>{mode=e.dataset.mode;render()});
+    document.querySelectorAll("[data-tctab]").forEach(e=>e.onclick=()=>{tcTab=e.dataset.tctab;render()});
+    document.querySelectorAll("[data-vote]").forEach(e=>e.onclick=()=>vote(e.dataset.key,e.dataset.vote,e.dataset.a,e.dataset.b));
+    document.querySelectorAll("[data-tie]").forEach(e=>e.onclick=()=>{sel=+e.dataset.tie});
+    applyTheme();
+    const tb=document.getElementById("theme-tog");
+    if(tb)tb.onclick=()=>{THEME=THEME==="light"?"dark":"light";try{localStorage.setItem("theme",THEME)}catch(e){}applyTheme();};
+    bindJoin();bindAdmin();
+    if(isR)bindRoom(decodeURIComponent(h.slice(5)));
+  }catch(err){
+    document.getElementById("app").innerHTML=`<div class="card"><h2>Sahifani chizishda xato</h2><p class="err">${esc(err&&err.message?err.message:String(err))}</p><button class="abtn" onclick="location.reload()">Sahifani qayta yuklash</button></div>`;
+  }
 }
 addEventListener("hashchange",()=>{roomSel=null;render()});render();load();
 
