@@ -222,12 +222,16 @@ async function load(){
         const d=dualMap[String(x.username||"").trim().toLowerCase()]||{};
         const rd=Number.isFinite(Number(d.rd))?Number(d.rd):1000;
         const bz=Number.isFinite(Number(d.bz))?Number(d.bz):1000;
+        const chessRapid=(base && base.r!=null && base.r!=="")?base.r:((base && base.rapid!=null && base.rapid!=="")?base.rapid:"—");
+        const chessBlitz=(base && base.b!=null && base.b!=="")?base.b:((base && base.blitz!=null && base.blitz!=="")?base.blitz:"—");
+        const cleanRapidCell=(typeof d.rapid_cell==="string" && !d.rapid_cell.trim().startsWith("0 "))?d.rapid_cell:(chessRapid+" • RD "+rd);
+        const cleanBlitzCell=(typeof d.blitz_cell==="string" && !d.blitz_cell.trim().startsWith("0 "))?d.blitz_cell:(chessBlitz+" • BZ "+bz);
         return {
           ...base,
           rd,
           bz,
-          rapid_cell: d.rapid_cell || ((base.rapid!=null?base.rapid:"—")+" • RD "+rd),
-          blitz_cell: d.blitz_cell || ((base.blitz!=null?base.blitz:"—")+" • BZ "+bz)
+          rapid_cell: cleanRapidCell,
+          blitz_cell: cleanBlitzCell
         };
       })));
     }
