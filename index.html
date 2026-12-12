@@ -692,8 +692,8 @@ function admin(){
 </div>
 <div class="card"><h3 style="margin-top:0">O‘yinchini olib tashlash</h3>
   <div class="arow">
-    <select id="adel-player">${PL.map(p=>`<option value="${esc(p.u)}">${esc(p.name)} (${esc(p.u)})</option>`).join("")}</select>
-    <button class="abtn red" id="adel-btn">Olib tashlash</button>
+    <select id="adel-player">${PL.map(p=>`<option value="${esc(p.u||p.username||p.name||"")}">${esc(p.name||p.u||"")}</option>`).join("")}</select>
+    <button class="abtn red" id="adel-btn" type="button">Olib tashlash</button>
   </div>
 </div>
   <div class="card"><p class="sub" style="margin-top:0">Juftliklarni shakllantirish va har bir o‘yin uchun vaqt nazorati hamda boshlanish vaqtini belgilash:</p>
@@ -738,14 +738,21 @@ function bindAdmin(){
     q("atour-name").value="";
   });
 };
-if(q("adel-btn"))q("adel-btn").onclick=()=>{
-  const el=q("adel-player");
-  const u=el?el.value:"";
-  if(!u){adminMsg="O‘yinchi tanlanmagan.";render();return;}
-  run(async()=>{
+if(q("adel-btn"))q("adel-btn").onclick=async()=>{
+  const sel=q("adel-player");
+  const u=sel?sel.value:"";
+  if(!u){alert("O‘yinchi tanlanmagan yoki u qiymati bo‘sh.");return;}
+  if(!confirm(u+" o‘yinchisini ro‘yxatdan olib tashlaysizmi?"))return;
+  try{
     await api("DELETE","players?u=eq."+encodeURIComponent(u));
+    if(typeof loadMatches==="function")await loadMatches();
     if(typeof load==="function")await load();
-  });
+    adminMsg="Saqlandi. O‘yinchi o‘chirildi.";
+    render();
+  }catch(e){
+    adminMsg="Xato: "+(e&&e.message?e.message:e);
+    render();
+  }
 };
   if(!q("alogout"))return;
   q("alogout").onclick=()=>{out();adminMsg="";render()};
