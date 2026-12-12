@@ -139,15 +139,35 @@ async function chess(u,tries=2){
   }
 }
 const blank=(u,err)=>({u,name:u,err:err||"",avatar:"",country:"",title:"",r:0,b:0,bl:0,rec:{rapid:{},blitz:{}}});
-let TOKEN="",MATCHES=[],TOURNAMENT_END=null,matchesOk=true,adminMsg="",banner=true,PL=[],VOTES=[],votesOk=true,loaded=false,sel=0,loadErr="",mode="rapid",tcTab="10+0";
-let ME_USER="";try{ME_USER=localStorage.getItem("me_user")||""}catch(e){}
+let TOKEN="",PLAYER_TOKEN="",AUTH_EMAIL="",AUTH_USER="";
+let MATCHES=[],TOURNAMENT_END=null,matchesOk=true,adminMsg="",banner=true,PL=[],VOTES=[],votesOk=true,loaded=false,sel=0,loadErr="",mode="rapid",tcTab="10+0";
 try{TOKEN=sessionStorage.getItem("tok")||""}catch(e){}
+try{PLAYER_TOKEN=localStorage.getItem("ptok")||"";AUTH_EMAIL=localStorage.getItem("pemail")||"";AUTH_USER=localStorage.getItem("puser")||""}catch(e){}
 const rate=p=>mode==="blitz"?(p.b||p.r):(p.r||p.b);
 const sorted=()=>[...PL].sort((a,b)=>rate(b)-rate(a));
 let VID="";try{VID=localStorage.getItem("vid")||"";if(!VID){VID=(crypto.randomUUID?crypto.randomUUID():String(Math.random()).slice(2)+Date.now());localStorage.setItem("vid",VID)}}catch(e){VID=VID||String(Math.random()).slice(2)+Date.now()}
 const myVote=k=>{try{return localStorage.getItem("v:"+k)}catch(e){return null}};
 
+async function syncAuthUser(){
+  if(!PLAYER_TOKEN){AUTH_USER="";return}
+  try{
+    const ur=await fetch(SUPABASE_URL+"/auth/v1/user",{headers:{apikey:SUPABASE_KEY,Authorization:"Bearer "+PLAYER_TOKEN}});
+    if(!ur.ok){
+      if(ur.status===401){PLAYER_TOKEN="";AUTH_EMAIL="";AUTH_USER="";try{localStorage.removeItem("ptok");localStorage.removeItem("pemail");localStorage.removeItem("puser")}catch(e){}}
+      return;
+    }
+    const uj=await ur.json();
+    AUTH_EMAIL=(uj.email||AUTH_EMAIL||"").toLowerCase();
+    const pr=await fetch(SUPABASE_URL+"/rest/v1/players?select=username&auth_user_id=eq."+encodeURIComponent(uj.id),{headers:{apikey:SUPABASE_KEY,Authorization:"Bearer "+PLAYER_TOKEN}});
+    if(pr.ok){
+      const rows=await pr.json();
+      if(rows[0]&&rows[0].username){AUTH_USER=rows[0].username.toLowerCase();try{localStorage.setItem("puser",AUTH_USER)}catch(e){}}
+    }
+  }catch(e){}
+}
+
 async function load(){
+  await syncAuthUser();
   try{
     const rows=await fetch(SUPABASE_URL+"/rest/v1/players?select=username&order=created_at",{headers:H}).then(async r=>{if(!r.ok){const t=await r.text();throw new Error("HTTP "+r.status+": "+t.slice(0,200))}return r.json()});
     const out=[];
@@ -277,12 +297,20 @@ function calcClocks(m){
   return{w,b,started:true,turn};
 }
 
+function loadGameState(m){
+  const g=new Chess();
+  if(m.pgn && g.load_pgn(m.pgn))return g;
+  if(m.fen)g.load(m.fen);
+  return g;
+}
+
 async function finishGame(m,res){
   if(m.result)return;
   m.result=res;m.status="finished";
+  const authHdr=PLAYER_TOKEN?{...H,Authorization:"Bearer "+PLAYER_TOKEN,Prefer:"return=minimal"}:{...H,Prefer:"return=minimal"};
   try{
     const resp=await fetch(SUPABASE_URL+"/rest/v1/matches?match_key=eq."+encodeURIComponent(m.match_key),{
-      method:"PATCH",headers:{...H,Prefer:"return=minimal"},body:JSON.stringify({result:res,status:"finished"})
+      method:"PATCH",headers:authHdr,body:JSON.stringify({result:res,status:"finished"})
     });
     if(resp.ok)await loadMatches();
   }catch(e){}
@@ -296,13 +324,14 @@ function room(k){
   const pa=PL.find(p=>p.u===m.player_a)||{u:m.player_a,name:m.player_a};
   const pb=PL.find(p=>p.u===m.player_b)||{u:m.player_b,name:m.player_b};
   const tc=TC_MAP[m.time_control||"10+0"]||TC_MAP["10+0"];
-  const g=new Chess(m.fen||undefined);
+  const g=loadGameState(m);
   const clocks=calcClocks(m);
   if(clocks.started && !m.result){
     if(clocks.w<=0)finishGame(m,"0-1");
     else if(clocks.b<=0)finishGame(m,"1-0");
   }
-  const mySide=ME_USER===pa.u?"w":ME_USER===pb.u?"b":null;
+  const activePlayer=(PLAYER_TOKEN&&AUTH_USER)?AUTH_USER:"";
+  const mySide=activePlayer===pa.u?"w":activePlayer===pb.u?"b":null;
   const isParticipant=!!mySide;
   const flipped=mySide==="b";
   const board=g.board();
@@ -328,7 +357,7 @@ function room(k){
   const hist=g.history();
   let movesHtml="";
   for(let i=0;i<hist.length;i+=2){
-    movesHtml+=`<span style="color:var(--mute)">${i/2+1}.</span><b>${hist[i]}</b><b>${hist[i+1]||""}</b>`;
+    movesHtml+=`<span style="color:var(--mute)">${i/2+1}.</span><b>${esc(hist[i])}</b><b>${esc(hist[i+1]||"")}</b>`;
   }
 
   return`<h2>Match Room · ${esc(pa.name)} vs ${esc(pb.name)} <span class="badge-tc" style="margin-left:auto">${tc.label}</span></h2>
@@ -354,21 +383,16 @@ function room(k){
         <h3 style="margin-top:0">Ishtirok / Kuzatish</h3>
         ${isParticipant
           ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-               <span class="badge-tc">Siz ${mySide==="w"?"Oq":"Qora"} donalarda o‘ynayapsiz (${esc(ME_USER)})</span>
+               <span class="badge-tc">Siz ${mySide==="w"?"Oq":"Qora"} donalarda o‘ynayapsiz (${esc(activePlayer)})</span>
                <button class="abtn" id="watch-btn">Kuzatish</button>
              </div>
-             <p class="sub" style="margin-top:8px">Bu o‘yin sizning hisobingizga biriktirilgan. Yurishlar va natija avtomatik saqlanadi.</p>`
+             <p class="sub" style="margin-top:8px">Akkauntingiz tasdiqlangan (${esc(AUTH_EMAIL||activePlayer)}). Yurishlar va natija avtomatik saqlanadi.</p>`
           : `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
                <button class="abtn on" id="watch-btn">Kuzatish</button>
-               ${!ME_USER?`<a class="abtn" href="#join" style="text-decoration:none">Nick bilan kirish</a>`:""}
+               <a class="abtn" href="#join" style="text-decoration:none">O‘yinchi kirishi</a>
              </div>
-             <p class="sub" style="margin-top:8px">${ME_USER?`Siz <b>${esc(ME_USER)}</b> sifatida kirgansiz. Bu uchrashuvda boshqa o‘yinchilar o‘ynayotgani uchun faqat <b>Kuzatish</b> rejimidasiz.`:`Sizning o‘yiningiz emas yoki nick tanlanmagan. Hozir <b>Kuzatish</b> rejimidasiz.`}</p>`
+             <p class="sub" style="margin-top:8px">Ushbu uchrashuvda faqat <b>${esc(pa.name)}</b> va <b>${esc(pb.name)}</b> o‘z akkaunti bilan yurish qila oladi. Hozir <b>Kuzatish</b> rejimidasiz.</p>`
         }
-        <div style="margin-top:10px;display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-          <span class="sub">Faol nick:</span>
-          <input id="quick-me" value="${esc(ME_USER)}" placeholder="chess.com nick" style="max-width:160px;padding:6px 8px;font-size:12px">
-          <button class="abtn" id="quick-me-save" style="padding:6px 10px;font-size:11px">Saqlash</button>
-        </div>
         <div class="msg" id="room-msg"></div>
       </div>
       <div class="card">
@@ -384,6 +408,7 @@ let savingMove=false;
 
 function bindRoom(k){
   const m=matchOf(k);if(!m)return;
+  const activePlayer=(PLAYER_TOKEN&&AUTH_USER)?AUTH_USER:"";
   const wBtn=document.getElementById("watch-btn");
   if(wBtn)wBtn.onclick=()=>{
     const el=document.getElementById("room-msg");
@@ -392,22 +417,15 @@ function bindRoom(k){
   const rBtn=document.getElementById("resign-btn");
   if(rBtn)rBtn.onclick=()=>{
     if(confirm("Rostdan ham taslim bo‘lasizmi?")){
-      finishGame(m,ME_USER===m.player_a?"0-1":"1-0");
+      finishGame(m,activePlayer===m.player_a?"0-1":"1-0");
     }
-  };
-  const qMeSave=document.getElementById("quick-me-save");
-  if(qMeSave)qMeSave.onclick=()=>{
-    const val=(document.getElementById("quick-me")?.value||"").trim().toLowerCase().replace(/[^a-z0-9_-]/g,"");
-    ME_USER=val;
-    try{localStorage.setItem("me_user",ME_USER)}catch(e){}
-    render();
   };
   document.querySelectorAll(".sq").forEach(sq=>sq.onclick=async()=>{
     if(savingMove)return;
     const clocks=calcClocks(m);
     if(!clocks.started||m.result)return;
-    const g=new Chess(m.fen||undefined);
-    const mySide=ME_USER===m.player_a?"w":ME_USER===m.player_b?"b":null;
+    const g=loadGameState(m);
+    const mySide=activePlayer===m.player_a?"w":activePlayer===m.player_b?"b":null;
     if(!mySide||g.turn()!==mySide)return;
     const target=sq.dataset.sq;
     if(roomSel){
@@ -425,9 +443,10 @@ function bindRoom(k){
         Object.assign(m,upd);
         savingMove=true;
         render();
+        const hdr=PLAYER_TOKEN?{...H,Authorization:"Bearer "+PLAYER_TOKEN,Prefer:"return=minimal"}:{...H,Prefer:"return=minimal"};
         try{
           const resp=await fetch(SUPABASE_URL+"/rest/v1/matches?match_key=eq."+encodeURIComponent(m.match_key),{
-            method:"PATCH",headers:{...H,Prefer:"return=minimal"},body:JSON.stringify(upd)
+            method:"PATCH",headers:hdr,body:JSON.stringify(upd)
           });
           if(resp.ok && res){
             await loadMatches();
@@ -438,7 +457,7 @@ function bindRoom(k){
             Object.assign(m,prevSnapshot);
             render();
             const el=document.getElementById("room-msg");
-            if(el){el.className="msg err";el.textContent="Yurish bazaga saqlanmadi (RLS ruxsatini tekshiring): "+txt.slice(0,140);}
+            if(el){el.className="msg err";el.textContent="Yurish bazaga saqlanmadi: "+txt.slice(0,140);}
           }
         }catch(e){
           Object.assign(m,prevSnapshot);
@@ -474,22 +493,93 @@ function profile(u){
   ${opp?`<h3>Navbatdagi raqib</h3><div class="row" style="padding:0"><a href="${prof(opp)}">${flag(opp.country)} ${esc(opp.name)}</a><small>${rate(opp)}</small></div><a class="btn" href="#room/${encodeURIComponent(mkey(p,opp))}">Match roomga kirish</a>`:""}
   <a class="btn" style="background:none;color:var(--gold);border:1px solid var(--line)" target="_blank" rel="noopener" href="https://www.chess.com/member/${encodeURIComponent(p.u)}">chess.com profili</a></div>`;
 }
-function join(){return`<h2>Qatnashish</h2><div class="card" style="max-width:460px"><p class="sub">chess.com nickingizni kiriting. Reyting, avatar va davlat avtomatik olinadi va turnir jadvaliga 0 achko bilan qo‘shilasiz.</p><input id="nick" placeholder="chess.com nick" autocomplete="off"><button class="btn" id="go">Ro‘yxatdan o‘tish</button><div class="msg" id="msg"></div></div>`}
+function join(){
+  const loggedIn=!!(PLAYER_TOKEN&&AUTH_USER);
+  return`<h2>Qatnashish va Kirish</h2>
+  ${loggedIn?`<div class="card" style="max-width:460px">
+    <h3 style="margin-top:0">Faol o‘yinchi akkaunti</h3>
+    <p class="ok" style="margin:6px 0"><b>${esc(AUTH_USER)}</b> (${esc(AUTH_EMAIL)}) sifatida tizimga kirgansiz.</p>
+    <p class="sub">O‘zingizning o‘yinlaringizda avtomatik yurish qila olasiz; boshqa o‘yinlarda faqat kuzatuvchi bo‘lasiz.</p>
+    <button class="abtn red" id="p-logout" style="margin-top:10px">Akkauntdan chiqish</button>
+  </div>`:""}
+  <div class="card" style="max-width:460px">
+    <h3 style="margin-top:0">Ro‘yxatdan o‘tish (Email + Parol + Chess.com)</h3>
+    <p class="sub">Chess.com nickingiz, emailingiz va kamida 6 belgili parol kiriting. Akkauntingiz faqat sizga biriktiriladi.</p>
+    <input id="nick" placeholder="chess.com nick" autocomplete="off"><div style="height:8px"></div>
+    <input id="reg-email" type="email" placeholder="Email manzil" autocomplete="email"><div style="height:8px"></div>
+    <input id="reg-pass" type="password" placeholder="Parol (kamida 6 belgi)" autocomplete="new-password">
+    <button class="btn" id="go">Ro‘yxatdan o‘tish</button>
+    <div class="msg" id="msg"></div>
+  </div>
+  <div class="card" style="max-width:460px">
+    <h3 style="margin-top:0">Mavjud o‘yinchi akkauntiga kirish</h3>
+    <p class="sub">Avval ro‘yxatdan o‘tgan emailingiz va parolingiz bilan kiring.</p>
+    <input id="in-email" type="email" placeholder="Email manzil" autocomplete="email"><div style="height:8px"></div>
+    <input id="in-pass" type="password" placeholder="Parol" autocomplete="current-password">
+    <button class="btn" id="p-login" style="background:#17100a;color:var(--gold);border:1px solid var(--gold)">Kirish</button>
+    <div class="msg" id="lmsg"></div>
+  </div>`;
+}
 function bindJoin(){
+  const lo=document.getElementById("p-logout");
+  if(lo)lo.onclick=async()=>{
+    try{await fetch(SUPABASE_URL+"/auth/v1/logout",{method:"POST",headers:{apikey:SUPABASE_KEY,Authorization:"Bearer "+PLAYER_TOKEN}})}catch(e){}
+    PLAYER_TOKEN="";AUTH_EMAIL="";AUTH_USER="";
+    try{localStorage.removeItem("ptok");localStorage.removeItem("pemail");localStorage.removeItem("puser")}catch(e){}
+    render();
+  };
+  const lgo=document.getElementById("p-login"),lmsg=document.getElementById("lmsg");
+  if(lgo)lgo.onclick=async()=>{
+    const em=document.getElementById("in-email").value.trim().toLowerCase();
+    const pw=document.getElementById("in-pass").value;
+    if(!em||!pw){lmsg.className="msg err";lmsg.textContent="Email va parolni kiriting.";return}
+    lgo.disabled=true;lmsg.className="msg";lmsg.textContent="Kirilmoqda…";
+    try{
+      const r=await fetch(SUPABASE_URL+"/auth/v1/token?grant_type=password",{method:"POST",headers:{apikey:SUPABASE_KEY,"Content-Type":"application/json"},body:JSON.stringify({email:em,password:pw})});
+      const j=await r.json();if(!r.ok||!j.access_token)throw new Error(j.msg||j.error_description||"Email yoki parol noto‘g‘ri.");
+      PLAYER_TOKEN=j.access_token;AUTH_EMAIL=em;
+      try{localStorage.setItem("ptok",PLAYER_TOKEN);localStorage.setItem("pemail",AUTH_EMAIL)}catch(e){}
+      await syncAuthUser();
+      if(!AUTH_USER){
+        const pr=await fetch(SUPABASE_URL+"/rest/v1/players?select=username&auth_user_id=eq."+encodeURIComponent(j.user.id),{headers:{apikey:SUPABASE_KEY,Authorization:"Bearer "+PLAYER_TOKEN}});
+        const prow=pr.ok?await pr.json():[];
+        if(prow[0])AUTH_USER=prow[0].username.toLowerCase();
+      }
+      if(!AUTH_USER)throw new Error("Bu akkauntga chess.com nick biriktirilmagan.");
+      try{localStorage.setItem("puser",AUTH_USER)}catch(e){}
+      lmsg.className="msg ok";lmsg.textContent=`Xush kelibsiz, ${AUTH_USER}!`;
+      render();
+    }catch(e){lmsg.className="msg err";lmsg.textContent=e.message||"Kirishda xatolik.";}
+    finally{lgo.disabled=false}
+  };
   const m=document.getElementById("msg"),go=document.getElementById("go");if(!go)return;
   go.onclick=async()=>{
     const u=document.getElementById("nick").value.trim().toLowerCase().replace(/[^a-z0-9_-]/g,"");
-    if(!u){m.className="msg err";m.textContent="Nickni kiriting.";return}
-    go.disabled=true;m.className="msg";m.textContent="chess.com’dan tekshirilmoqda…";
+    const em=document.getElementById("reg-email").value.trim().toLowerCase();
+    const pw=document.getElementById("reg-pass").value;
+    if(!u||!em||pw.length<6){m.className="msg err";m.textContent="Nick, email va kamida 6 belgili parol kiriting.";return}
+    go.disabled=true;m.className="msg";m.textContent="chess.com va akkaunt tekshirilmoqda…";
     try{
       const p=await chess(u).catch(()=>null);
       if(!p){m.className="msg err";m.textContent="Bunday chess.com akkaunti topilmadi.";return}
-      const r=await fetch(SUPABASE_URL+"/rest/v1/players",{method:"POST",headers:{...H,Prefer:"return=minimal"},body:JSON.stringify({username:p.u})});
-      if(r.status===409){m.className="msg err";m.textContent="Bu nick allaqachon ro‘yxatda.";return}
-      if(!r.ok)throw 0;
-      try{localStorage.setItem("me_user",p.u);ME_USER=p.u}catch(e){}
-      m.className="msg ok";m.textContent=`Qabul qilindi: ${p.name}. Turnir jadvaliga 0 achko bilan qo‘shildingiz.`;load();
-    }catch(e){m.className="msg err";m.textContent="Xatolik. Keyinroq urinib ko‘ring."}
+      const sr=await fetch(SUPABASE_URL+"/auth/v1/signup",{method:"POST",headers:{apikey:SUPABASE_KEY,"Content-Type":"application/json"},body:JSON.stringify({email:em,password:pw})});
+      const sj=await sr.json();
+      if(!sr.ok){m.className="msg err";m.textContent=sj.msg||sj.error_description||"Ro‘yxatdan o‘tishda xatolik.";return}
+      let tok=sj.access_token||"",uid=sj.user?.id||"";
+      if(!tok){
+        const tr=await fetch(SUPABASE_URL+"/auth/v1/token?grant_type=password",{method:"POST",headers:{apikey:SUPABASE_KEY,"Content-Type":"application/json"},body:JSON.stringify({email:em,password:pw})});
+        const tj=await tr.json();
+        if(!tr.ok||!tj.access_token){m.className="msg ok";m.textContent="Emailingizga tasdiqlash xati yuborildi. Tasdiqlab, pastdan kiring.";return}
+        tok=tj.access_token;uid=tj.user?.id||uid;
+      }
+      const r=await fetch(SUPABASE_URL+"/rest/v1/players",{method:"POST",headers:{...H,Authorization:"Bearer "+tok,Prefer:"return=minimal"},body:JSON.stringify({username:p.u,auth_user_id:uid||null})});
+      if(r.status===409){m.className="msg err";m.textContent="Bu nick yoki email allaqachon ro‘yxatda.";return}
+      if(!r.ok){const errTxt=await r.text();throw new Error(errTxt||"Bazaga yozib bo‘lmadi")}
+      PLAYER_TOKEN=tok;AUTH_EMAIL=em;AUTH_USER=p.u;
+      try{localStorage.setItem("ptok",PLAYER_TOKEN);localStorage.setItem("pemail",AUTH_EMAIL);localStorage.setItem("puser",AUTH_USER)}catch(e){}
+      m.className="msg ok";m.textContent=`Qabul qilindi: ${p.name} (${em}). Endi o‘yinlaringizda faqat siz yura olasiz.`;
+      load();
+    }catch(e){m.className="msg err";m.textContent=e.message||"Xatolik. Keyinroq urinib ko‘ring."}
     finally{go.disabled=false}
   };
 }
@@ -622,7 +712,8 @@ setInterval(async()=>{
       if(clocks.started){
         if(clocks.w<=0){await finishGame(m,"0-1");return}
         if(clocks.b<=0){await finishGame(m,"1-0");return}
-        const flipped=ME_USER===m.player_b;
+        const activePlayer=(PLAYER_TOKEN&&AUTH_USER)?AUTH_USER:"";
+        const flipped=activePlayer===m.player_b;
         const tEl=document.getElementById("clk-top"),bEl=document.getElementById("clk-bot");
         if(tEl)tEl.textContent=fmtClock(flipped?clocks.w:clocks.b);
         if(bEl)bEl.textContent=fmtClock(flipped?clocks.b:clocks.w);
