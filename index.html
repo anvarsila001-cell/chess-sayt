@@ -739,11 +739,11 @@ function bindAdmin(){
   });
 };
 if(q("adel-btn"))q("adel-btn").onclick=()=>{
-  const u=q("adel-player").value;
-  if(!u)return;
-  if(!confirm(`"${u}" o‘yinchisini ro‘yxatdan olib tashlaysizmi?`))return;
+  const el=q("adel-player");
+  const u=el?el.value:"";
+  if(!u){adminMsg="O‘yinchi tanlanmagan.";render();return;}
   run(async()=>{
-    await api("DELETE",`players?u=eq.${encodeURIComponent(u)}`);
+    await api("DELETE","players?u=eq."+encodeURIComponent(u));
     if(typeof load==="function")await load();
   });
 };
