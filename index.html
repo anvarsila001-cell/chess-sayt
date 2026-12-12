@@ -740,14 +740,14 @@ function bindAdmin(){
 };
 if(q("adel-btn"))q("adel-btn").onclick=async()=>{
   const sel=q("adel-player");
-  const u=sel?sel.value:"";
-  if(!u){alert("O‘yinchi tanlanmagan yoki u qiymati bo‘sh.");return;}
-  if(!confirm(u+" o‘yinchisini ro‘yxatdan olib tashlaysizmi?"))return;
+  const u=sel?sel.value.trim():"";
+  if(!u){adminMsg="Xato: o‘yinchi username tanlanmagan.";render();return;}
+  if(!confirm(u+" o‘yinchisini o‘chirasizmi?"))return;
   try{
-    await api("DELETE", "players?username=eq." + encodeURIComponent(u));
+    await api("DELETE","players?username=eq."+encodeURIComponent(u));
     if(typeof loadMatches==="function")await loadMatches();
     if(typeof load==="function")await load();
-    adminMsg="Saqlandi. O‘yinchi o‘chirildi.";
+    adminMsg="Saqlandi. "+u+" o‘chirildi.";
     render();
   }catch(e){
     adminMsg="Xato: "+(e&&e.message?e.message:e);
