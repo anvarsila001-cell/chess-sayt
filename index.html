@@ -684,7 +684,9 @@ function admin(){
   <div class="card"><h3 style="margin-top:0">Yangi turnir qo‘shish</h3>
   <div class="arow">
     <input type="text" id="atour-name" placeholder="Turnir nomi">
-    <input type="datetime-local" id="atour-end">
+    <input type="number" id="atour-rounds" min="1" max="25" value="5" placeholder="Turlar soni" style="max-width:120px">
+    <input type="datetime-local" id="atour-start" title="Boshlanish vaqti">
+    <input type="datetime-local" id="atour-end" title="Tugash vaqti">
     <button class="abtn" id="atour-add">Turnir qo‘shish</button>
   </div>
 </div>
@@ -717,10 +719,18 @@ function bindAdmin(){
   };
   if(q("atour-add"))q("atour-add").onclick=()=>{
   const name=(q("atour-name").value||"").trim();
+  const rounds=Math.max(1,Number(q("atour-rounds").value||1));
+  const startVal=q("atour-start").value;
   const endVal=q("atour-end").value;
   if(!name)return alert("Turnir nomini kiriting.");
+  if(startVal && endVal && new Date(endVal)<=new Date(startVal))return alert("Tugash vaqti boshlanish vaqtidan keyin bo‘lishi kerak.");
   run(async()=>{
-    await api("POST","tournaments",{name,ends_at:endVal?new Date(endVal).toISOString():null});
+    await api("POST","tournaments",{
+      name,
+      rounds,
+      starts_at:startVal?new Date(startVal).toISOString():null,
+      ends_at:endVal?new Date(endVal).toISOString():null
+    });
     if(endVal){
       await api("PATCH","tournament_settings?id=eq.1",{ends_at:new Date(endVal).toISOString()});
       TOURNAMENT_END=new Date(endVal).toISOString();
