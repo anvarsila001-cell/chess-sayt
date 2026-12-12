@@ -303,19 +303,20 @@ function standings(){
     else if(res==="1/2-1/2"||res==="0.5-0.5"){table[ka].pts+=0.5;table[kb].pts+=0.5;table[ka].d++;table[kb].d++;}
   });
   const rows=Object.values(table).sort((a,b)=>b.pts-a.pts || b.w-a.w || rate(b.p)-rate(a.p));
-  const endTxt=TOURNAMENT_END?`Turnir tugashi: <b>${fmtTime(TOURNAMENT_END)}</b>`:"Turnir tugash vaqti belgilanmagan";
+  const endTxt=TOURNAMENT_END?(tourEnded()?`<b style="color:var(--gold)">🏁 Turnir tugadi</b> · ${fmtTime(TOURNAMENT_END)}`:`Turnir tugashi: <b>${fmtTime(TOURNAMENT_END)}</b>`):"Turnir tugash vaqti belgilanmagan";
   return`<h2>Turnir jadvali <div class="tog">${tcButtons}</div></h2>
   <div class="card" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
     <span class="sub">Yutuq: <b style="color:var(--gold)">1</b> · Durang: <b style="color:var(--gold)">0.5</b> · Mag‘lubiyat: <b style="color:var(--gold)">0</b> · Yangi o‘yinchilar 0 dan boshlaydi.</span>
     <span class="sub">${endTxt}</span>
   </div>
   <div class="card wrap"><table><tr><th>#</th><th>O‘yinchi</th><th>O‘yin</th><th>G‘alaba</th><th>Durang</th><th>Mag‘lubiyat</th><th>Achko</th></tr>
-  ${rows.map((r,i)=>`<tr><td>${i+1}</td><td><a href="${prof(r.p)}">${flag(r.p.country)} ${esc(r.p.name)}</a></td><td>${r.gp}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td><b style="color:var(--gold);font-size:18px">${r.pts}</b></td></tr>`).join("")}
+  ${rows.map((r,i)=>`<tr><td>${i+1}${tourEnded()&&i===0?" 🏆":""}</td><td><a href="${prof(r.p)}">${flag(r.p.country)} ${esc(r.p.name)}</a></td><td>${r.gp}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td><b style="color:var(--gold);font-size:18px">${r.pts}</b></td></tr>`).join("")}
   </table></div>`;
 }
 
 /* MATCH ROOM LOGIC */
 let roomSel=null;
+const tourEnded=()=>!!(TOURNAMENT_END&&Date.now()>=new Date(TOURNAMENT_END).getTime());
 const fmtClock=sec=>{sec=Math.max(0,Math.floor(sec));return p2(Math.floor(sec/60))+":"+p2(sec%60)};
 
 function calcClocks(m){
@@ -342,24 +343,24 @@ function loadGameState(m){
 
 async function finishGame(m,res){
   if(!m||m.result)return;
+  const me=(PLAYER_TOKEN&&AUTH_USER)?AUTH_USER.toLowerCase():"";
+  const isP=me&&(me===(m.player_a||"").toLowerCase()||me===(m.player_b||"").toLowerCase());
+  if(!isP)return;
   m.result=res;m.status="finished";
-  const hdrs=[];
-  if(PLAYER_TOKEN)hdrs.push({...H,Authorization:"Bearer "+PLAYER_TOKEN,Prefer:"return=representation"});
-  hdrs.push({...H,Prefer:"return=representation"});
-  let saved=false;
-  for(const hdr of hdrs){
-    try{
-      const resp=await fetch(SUPABASE_URL+"/rest/v1/matches?match_key=eq."+encodeURIComponent(m.match_key),{
-        method:"PATCH",headers:hdr,body:JSON.stringify({result:res,status:"finished"})
-      });
-      if(resp.ok){
-        const rows=await resp.json().catch(()=>[]);
-        if(Array.isArray(rows)&&rows.length>0){saved=true;break;}
-      }
-    }catch(e){}
-  }
+  let saved=false,errTxt="";
+  try{
+    const resp=await fetch(SUPABASE_URL+"/rest/v1/matches?match_key=eq."+encodeURIComponent(m.match_key),{
+      method:"PATCH",headers:{...H,Authorization:"Bearer "+PLAYER_TOKEN,Prefer:"return=representation"},body:JSON.stringify({result:res,status:"finished"})
+    });
+    if(resp.ok){
+      const rows=await resp.json().catch(()=>[]);
+      saved=Array.isArray(rows)&&rows.length>0;
+      if(!saved)errTxt="ruxsat yo‘q (RLS siyosati)";
+    }else errTxt=(await resp.text()).slice(0,140);
+  }catch(e){errTxt="tarmoq xatosi"}
   if(saved)await loadMatches();
   render();
+  if(!saved){const el=document.getElementById("room-msg");if(el){el.className="msg err";el.textContent="Natija bazaga saqlanmadi: "+errTxt;}}
 }
 
 function room(k){
@@ -425,6 +426,7 @@ function room(k){
         <p style="font-size:16px;margin:6px 0"><b>${status(m)}</b></p>
         ${!clocks.started&&!m.result?`<p class="sub">Belgilangan vaqt kelishi bilan oqlar soati avtomatik yurishni boshlaydi.</p>`:""}
         ${m.result?`<p class="ok" style="font-size:18px;font-weight:700">Natija: ${m.result}</p>`:""}
+        ${!m.result&&tourEnded()?`<p class="err">Turnir tugagan: yangi yurishlar qabul qilinmaydi.</p>`:""}
         <hr style="border:0;border-top:1px solid var(--line);margin:12px 0">
         <h3 style="margin-top:0">Ishtirok / Kuzatish</h3>
         ${isParticipant
@@ -469,7 +471,7 @@ function bindRoom(k){
   document.querySelectorAll(".sq").forEach(sq=>sq.onclick=async()=>{
     if(savingMove)return;
     const clocks=calcClocks(m);
-    if(!clocks.started||m.result)return;
+    if(!clocks.started||m.result||tourEnded())return;
     const g=loadGameState(m);
     const paU=(m.player_a||"").toLowerCase(),pbU=(m.player_b||"").toLowerCase();
     const mySide=activePlayer&&activePlayer===paU?"w":activePlayer&&activePlayer===pbU?"b":null;
@@ -736,7 +738,7 @@ function bindAdmin(){
 function render(){
   const h=location.hash.slice(1),isP=h.startsWith("p/"),isR=h.startsWith("room/"),pg=isP?"players":isR?"home":(["join","players","admin","standings"].includes(h)?h:"home");
   const title=isP?"PROFIL":isR?"MATCH ROOM":({home:"HOME",standings:"TURNIR JADVALI",join:"QATNASHISH",players:"O‘YINCHILAR",admin:"ADMIN"})[pg];
-  const endBadge=TOURNAMENT_END?`<span>TURNIR TUGASHI: <b>${fmtTime(TOURNAMENT_END).toUpperCase()}</b></span>`:"";
+  const endBadge=TOURNAMENT_END?(tourEnded()?`<span>🏁 <b>TURNIR TUGADI</b></span>`:`<span>TURNIR TUGASHI: <b>${fmtTime(TOURNAMENT_END).toUpperCase()}</b></span>`):"";
   document.getElementById("app").innerHTML=`<div class="crumb"><div>AAA-CHESSLEAGUE <span>/</span> <b>${title}</b></div>${endBadge}</div>`+(isP?profile(decodeURIComponent(h.slice(2))):isR?room(decodeURIComponent(h.slice(5))):{home,standings,players,join,admin}[pg]());
   ["home","standings","join","players","admin"].forEach(k=>document.getElementById("n-"+k).className=k===pg?"on":"");
   document.querySelectorAll(".tie,.mc").forEach(e=>e.onclick=()=>{sel=+e.dataset.i;render();scrollTo({top:0,behavior:"smooth"})});
