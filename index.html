@@ -744,7 +744,7 @@ if(q("adel-btn"))q("adel-btn").onclick=async()=>{
   if(!u){alert("O‘yinchi tanlanmagan yoki u qiymati bo‘sh.");return;}
   if(!confirm(u+" o‘yinchisini ro‘yxatdan olib tashlaysizmi?"))return;
   try{
-    await api("DELETE","players?u=eq."+encodeURIComponent(u));
+    await api("DELETE", "players?username=eq." + encodeURIComponent(u));
     if(typeof loadMatches==="function")await loadMatches();
     if(typeof load==="function")await load();
     adminMsg="Saqlandi. O‘yinchi o‘chirildi.";
