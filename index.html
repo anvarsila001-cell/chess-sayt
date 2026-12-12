@@ -191,7 +191,7 @@ function ties(){
   const m=PL.reduce((o,p)=>(o[p.u]=p,o),{}),T=x=>x.starts_at?+new Date(x.starts_at):9e15;
   return [...MATCHES].sort((x,y)=>T(x)-T(y)).map(r=>[m[r.player_a],m[r.player_b]]).filter(t=>t[0]&&t[1]);
 }
-const matchOf=k=>MATCHES.find(m=>m.match_key===k);
+const matchOf=k=>MATCHES.find(m=>m.match_key===k||(m.match_key&&m.match_key.toLowerCase()===String(k).toLowerCase()));
 const MON=["yanvar","fevral","mart","aprel","may","iyun","iyul","avgust","sentabr","oktabr","noyabr","dekabr"],p2=n=>String(n).padStart(2,"0");
 const fmtTime=iso=>{const d=new Date(iso);return d.getDate()+"-"+MON[d.getMonth()]+", "+p2(d.getHours())+":"+p2(d.getMinutes())};
 const toLocal=iso=>{const d=new Date(iso);return d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate())+"T"+p2(d.getHours())+":"+p2(d.getMinutes())};
@@ -258,13 +258,17 @@ function standings(){
   if(!loaded)return"<p>Yuklanmoqda…</p>";
   const tcButtons=Object.keys(TC_MAP).map(k=>`<button data-tctab="${k}" class="${tcTab===k?"on":""}">${TC_MAP[k].label}</button>`).join("");
   const table={};
-  PL.forEach(p=>{table[p.u]={p,pts:0,w:0,d:0,l:0,gp:0}});
+  PL.forEach(p=>{table[p.u.toLowerCase()]={p,pts:0,w:0,d:0,l:0,gp:0}});
   MATCHES.filter(m=>(m.time_control||"10+0")===tcTab && m.result).forEach(m=>{
-    if(!table[m.player_a]||!table[m.player_b])return;
-    table[m.player_a].gp++;table[m.player_b].gp++;
-    if(m.result==="1-0"){table[m.player_a].pts+=1;table[m.player_a].w++;table[m.player_b].l++;}
-    else if(m.result==="0-1"){table[m.player_b].pts+=1;table[m.player_b].w++;table[m.player_a].l++;}
-    else if(m.result==="1/2-1/2"){table[m.player_a].pts+=0.5;table[m.player_b].pts+=0.5;table[m.player_a].d++;table[m.player_b].d++;}
+    const ka=(m.player_a||"").toLowerCase(),kb=(m.player_b||"").toLowerCase();
+    if(!table[ka]&&ka)table[ka]={p:blank(m.player_a),pts:0,w:0,d:0,l:0,gp:0};
+    if(!table[kb]&&kb)table[kb]={p:blank(m.player_b),pts:0,w:0,d:0,l:0,gp:0};
+    if(!table[ka]||!table[kb])return;
+    const res=String(m.result).trim();
+    table[ka].gp++;table[kb].gp++;
+    if(res==="1-0"){table[ka].pts+=1;table[ka].w++;table[kb].l++;}
+    else if(res==="0-1"){table[kb].pts+=1;table[kb].w++;table[ka].l++;}
+    else if(res==="1/2-1/2"||res==="0.5-0.5"){table[ka].pts+=0.5;table[kb].pts+=0.5;table[ka].d++;table[kb].d++;}
   });
   const rows=Object.values(table).sort((a,b)=>b.pts-a.pts || b.w-a.w || rate(b.p)-rate(a.p));
   const endTxt=TOURNAMENT_END?`Turnir tugashi: <b>${fmtTime(TOURNAMENT_END)}</b>`:"Turnir tugash vaqti belgilanmagan";
@@ -305,15 +309,24 @@ function loadGameState(m){
 }
 
 async function finishGame(m,res){
-  if(m.result)return;
+  if(!m||m.result)return;
   m.result=res;m.status="finished";
-  const authHdr=PLAYER_TOKEN?{...H,Authorization:"Bearer "+PLAYER_TOKEN,Prefer:"return=minimal"}:{...H,Prefer:"return=minimal"};
-  try{
-    const resp=await fetch(SUPABASE_URL+"/rest/v1/matches?match_key=eq."+encodeURIComponent(m.match_key),{
-      method:"PATCH",headers:authHdr,body:JSON.stringify({result:res,status:"finished"})
-    });
-    if(resp.ok)await loadMatches();
-  }catch(e){}
+  const hdrs=[];
+  if(PLAYER_TOKEN)hdrs.push({...H,Authorization:"Bearer "+PLAYER_TOKEN,Prefer:"return=representation"});
+  hdrs.push({...H,Prefer:"return=representation"});
+  let saved=false;
+  for(const hdr of hdrs){
+    try{
+      const resp=await fetch(SUPABASE_URL+"/rest/v1/matches?match_key=eq."+encodeURIComponent(m.match_key),{
+        method:"PATCH",headers:hdr,body:JSON.stringify({result:res,status:"finished"})
+      });
+      if(resp.ok){
+        const rows=await resp.json().catch(()=>[]);
+        if(Array.isArray(rows)&&rows.length>0){saved=true;break;}
+      }
+    }catch(e){}
+  }
+  if(saved)await loadMatches();
   render();
 }
 
@@ -330,8 +343,9 @@ function room(k){
     if(clocks.w<=0)finishGame(m,"0-1");
     else if(clocks.b<=0)finishGame(m,"1-0");
   }
-  const activePlayer=(PLAYER_TOKEN&&AUTH_USER)?AUTH_USER:"";
-  const mySide=activePlayer===pa.u?"w":activePlayer===pb.u?"b":null;
+  const activePlayer=(PLAYER_TOKEN&&AUTH_USER)?AUTH_USER.toLowerCase():"";
+  const paU=(m.player_a||pa.u||"").toLowerCase(),pbU=(m.player_b||pb.u||"").toLowerCase();
+  const mySide=activePlayer&&activePlayer===paU?"w":activePlayer&&activePlayer===pbU?"b":null;
   const isParticipant=!!mySide;
   const flipped=mySide==="b";
   const board=g.board();
@@ -425,7 +439,8 @@ function bindRoom(k){
     const clocks=calcClocks(m);
     if(!clocks.started||m.result)return;
     const g=loadGameState(m);
-    const mySide=activePlayer===m.player_a?"w":activePlayer===m.player_b?"b":null;
+    const paU=(m.player_a||"").toLowerCase(),pbU=(m.player_b||"").toLowerCase();
+    const mySide=activePlayer&&activePlayer===paU?"w":activePlayer&&activePlayer===pbU?"b":null;
     if(!mySide||g.turn()!==mySide)return;
     const target=sq.dataset.sq;
     if(roomSel){
