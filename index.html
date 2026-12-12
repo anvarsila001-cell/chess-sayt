@@ -681,6 +681,19 @@ function admin(){
   <div class="card"><h3 style="margin-top:0">Turnir tugash vaqti</h3>
     <div class="arow"><input type="datetime-local" id="tend" value="${TOURNAMENT_END?toLocal(TOURNAMENT_END):""}"><button class="abtn" id="asave-end">Turnir vaqtini saqlash</button></div>
   </div>
+  <div class="card"><h3 style="margin-top:0">Yangi turnir qo‘shish</h3>
+  <div class="arow">
+    <input type="text" id="atour-name" placeholder="Turnir nomi">
+    <input type="datetime-local" id="atour-end">
+    <button class="abtn" id="atour-add">Turnir qo‘shish</button>
+  </div>
+</div>
+<div class="card"><h3 style="margin-top:0">O‘yinchini olib tashlash</h3>
+  <div class="arow">
+    <select id="adel-player">${PL.map(p=>`<option value="${esc(p.u)}">${esc(p.name)} (${esc(p.u)})</option>`).join("")}</select>
+    <button class="abtn red" id="adel-btn">Olib tashlash</button>
+  </div>
+</div>
   <div class="card"><p class="sub" style="margin-top:0">Juftliklarni shakllantirish va har bir o‘yin uchun vaqt nazorati hamda boshlanish vaqtini belgilash:</p>
   <button class="btn" id="afreeze" style="margin-top:0">Reytingga qarab avtomatik tuzish va qotirish</button><div class="msg ${/^Saqlandi/.test(adminMsg)?"ok":"err"}" id="amsg">${esc(adminMsg)}</div></div>
   <div class="card"><h3 style="margin-top:0">Juftliklar · ${MATCHES.length}</h3>${MATCHES.length?MATCHES.map(m=>`<div class="arow">
@@ -702,6 +715,28 @@ function bindAdmin(){
       TOKEN=j.access_token;try{sessionStorage.setItem("tok",TOKEN)}catch(e){}adminMsg="";render();
     }catch(e){q("amsg").textContent="Email yoki parol noto‘g‘ri."}
   };
+  if(q("atour-add"))q("atour-add").onclick=()=>{
+  const name=(q("atour-name").value||"").trim();
+  const endVal=q("atour-end").value;
+  if(!name)return alert("Turnir nomini kiriting.");
+  run(async()=>{
+    await api("POST","tournaments",{name,ends_at:endVal?new Date(endVal).toISOString():null});
+    if(endVal){
+      await api("PATCH","tournament_settings?id=eq.1",{ends_at:new Date(endVal).toISOString()});
+      TOURNAMENT_END=new Date(endVal).toISOString();
+    }
+    q("atour-name").value="";
+  });
+};
+if(q("adel-btn"))q("adel-btn").onclick=()=>{
+  const u=q("adel-player").value;
+  if(!u)return;
+  if(!confirm(`"${u}" o‘yinchisini ro‘yxatdan olib tashlaysizmi?`))return;
+  run(async()=>{
+    await api("DELETE",`players?u=eq.${encodeURIComponent(u)}`);
+    if(typeof load==="function")await load();
+  });
+};
   if(!q("alogout"))return;
   q("alogout").onclick=()=>{out();adminMsg="";render()};
   const api=async(method,path,body)=>{
