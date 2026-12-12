@@ -202,8 +202,35 @@ async function load(){
   await syncAuthUser();
   try{
     const rows=await fetch(SUPABASE_URL+"/rest/v1/players?select=username&order=created_at",{headers:H}).then(async r=>{if(!r.ok){const t=await r.text();throw new Error("HTTP "+r.status+": "+t.slice(0,200))}return r.json()});
+
+    let dualMap={};
+    try{
+      const dualRows=await fetch(SUPABASE_URL+"/rest/v1/player_dual_ratings_view?select=username,rd,bz,rapid_cell,blitz_cell",{headers:H}).then(r=>r.ok?r.json():[]);
+      if(Array.isArray(dualRows)){
+        dualMap=Object.fromEntries(
+          dualRows
+            .filter(d=>d&&d.username)
+            .map(d=>[String(d.username).trim().toLowerCase(),d])
+        );
+      }
+    }catch(e){}
+
     const out=[];
-    for(let i=0;i<rows.length;i+=4){out.push(...await Promise.all(rows.slice(i,i+4).map(x=>chess(x.username).catch(e=>blank(x.username,e&&e.message?e.message:"chess.com’dan olinmadi")))))}
+    for(let i=0;i<rows.length;i+=4){
+      out.push(...await Promise.all(rows.slice(i,i+4).map(async x=>{
+        const base=await chess(x.username).catch(e=>blank(x.username,e&&e.message?e.message:"chess.com’dan olinmadi"));
+        const d=dualMap[String(x.username||"").trim().toLowerCase()]||{};
+        const rd=Number.isFinite(Number(d.rd))?Number(d.rd):1000;
+        const bz=Number.isFinite(Number(d.bz))?Number(d.bz):1000;
+        return {
+          ...base,
+          rd,
+          bz,
+          rapid_cell: d.rapid_cell || ((base.rapid!=null?base.rapid:"—")+" • RD "+rd),
+          blitz_cell: d.blitz_cell || ((base.blitz!=null?base.blitz:"—")+" • BZ "+bz)
+        };
+      })));
+    }
     PL=out;loadErr="";
   }catch(e){loadErr="Bazaga ulanib bo‘lmadi ("+(e&&e.message?e.message:"javob xato")+")."}
   await loadMatches();loaded=true;render();loadVotes();
@@ -528,7 +555,7 @@ function bindRoom(k){
 function players(){
   if(!loaded)return"<p>Yuklanmoqda…</p>";
   if(loadErr)return`<p class="err">${loadErr}</p>`;
-  return`<h2>O‘yinchilar · ${PL.length} ${toggle()}</h2><div class="card wrap"><table><tr><th>#</th><th>O‘yinchi</th><th>Davlat</th><th>Rapid</th><th>Blitz</th></tr>${sorted().map((p,i)=>`<tr><td>${i+1}</td><td><a href="${prof(p)}">${esc(p.title?p.title+" ":"")}${esc(p.name)}</a>${p.err?`<br><small class="err">${esc(p.err)}</small>`:""}</td><td>${flag(p.country)}</td><td>${p.r||"—"}</td><td>${p.b||"—"}</td></tr>`).join("")}</table></div>`;
+  return`<h2>O‘yinchilar · ${PL.length} ${toggle()}</h2><div class="card wrap"><table><tr><th>#</th><th>O‘yinchi</th><th>Davlat</th><th>Rapid</th><th>Blitz</th></tr>${sorted().map((p,i)=>`<tr><td>${i+1}</td><td><a href="${prof(p)}">${esc(p.title?p.title+" ":"")}${esc(p.name)}</a>${p.err?`<br><small class="err">${esc(p.err)}</small>`:""}</td><td>${flag(p.country)}</td><td>${esc(p.rapid_cell||(p.r||"—"))}</td><td>${esc(p.blitz_cell||(p.b||"—"))}</td></tr>`).join("")}</table></div>`;
 }
 const rec=r=>r&&(r.win!=null)?`${r.win||0} / ${r.draw||0} / ${r.loss||0}`:"—";
 function profile(u){
