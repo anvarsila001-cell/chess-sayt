@@ -2012,177 +2012,22 @@ function updatePresenceCountsFromState(stateObj) {
   syncCards();
 })();
 <script>
-(function() {
-  const styleId = 'synergyAdminUltimateFix';
-  if (!document.getElementById(styleId)) {
-    const style = document.createElement('style');
-    style.id = styleId;
-    style.textContent = `
-      #synergyCrownWrap {
-        display: inline-flex !important;
-        align-items: center !important;
-        margin-left: 10px !important;
-        vertical-align: middle !important;
-      }
-      #synergyCrownWrap label {
-        display: inline-flex !important;
-        align-items: center !important;
-        gap: 6px !important;
-        padding: 8px 12px !important;
-        border: 1px solid #fbbf24 !important;
-        border-radius: 4px !important;
-        background: rgba(251, 191, 36, 0.12) !important;
-        color: #fbbf24 !important;
-        font-weight: 700 !important;
-        font-size: 13px !important;
-        white-space: nowrap !important;
-        cursor: pointer !important;
-      }
-      #synergyCrownWrap input[type="checkbox"] {
-        width: 15px !important;
-        height: 15px !important;
-        margin: 0 !important;
-        accent-color: #fbbf24 !important;
-      }
-      .synergy-player-dropdown {
-        position: relative !important;
-        display: inline-block !important;
-        min-width: 200px !important;
-        margin-left: 10px !important;
-        vertical-align: middle !important;
-      }
-      .synergy-player-dropbtn {
-        width: 100% !important;
-        display: flex !important;
-        align-items: center !important;
-        justify-content: space-between !important;
-        gap: 10px !important;
-        padding: 8px 12px !important;
-        background: #141008 !important;
-        border: 1px solid #fbbf24 !important;
-        color: #fbbf24 !important;
-        font-size: 13px !important;
-        font-weight: 600 !important;
-        cursor: pointer !important;
-        border-radius: 4px !important;
-      }
-      .synergy-player-dropmenu {
-        display: none !important;
-        position: absolute !important;
-        top: calc(100% + 4px) !important;
-        left: 0 !important;
-        min-width: 240px !important;
-        max-height: 220px !important;
-        overflow-y: auto !important;
-        background: #141008 !important;
-        border: 1px solid #fbbf24 !important;
-        border-radius: 6px !important;
-        padding: 8px !important;
-        z-index: 99999 !important;
-        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.8) !important;
-      }
-      .synergy-player-dropdown.open .synergy-player-dropmenu {
-        display: block !important;
-      }
-      .synergy-player-dropmenu label {
-        display: flex !important;
-        align-items: center !important;
-        gap: 8px !important;
-        padding: 6px 8px !important;
-        color: #f5f5f4 !important;
-        font-size: 13px !important;
-        cursor: pointer !important;
-        border-radius: 4px !important;
-      }
-      .synergy-player-dropmenu label:hover {
-        background: rgba(251, 191, 36, 0.15) !important;
-      }
-    `;
-    document.head.appendChild(style);
-  }
+setInterval(() => {
+  const endInput = document.getElementById("atour-end");
+  if (!endInput || document.getElementById("synergyCrownWrap")) return;
 
-  function injectControls() {
-    try {
-      const endInput = document.getElementById('atour-end');
-      if (endInput && !document.getElementById('synergyCrownWrap')) {
-        const crownSpan = document.createElement('span');
-        crownSpan.id = 'synergyCrownWrap';
-        crownSpan.innerHTML = `
-          <label>
-            <input type="checkbox" id="synergyIsCrownCheckbox">
-            <span>👑 Toj turniri</span>
-          </label>
-        `;
-        endInput.insertAdjacentElement('afterend', crownSpan);
-      }
+  const wrap = document.createElement("span");
+  wrap.id = "synergyCrownWrap";
+  wrap.style.cssText = "display:inline-flex;align-items:center;margin-left:10px;vertical-align:middle;flex-shrink:0;";
 
-      const addBtn = Array.from(document.querySelectorAll('button')).find(btn =>
-        /turnir\s*qo/i.test((btn.textContent || '').trim())
-      );
+  wrap.innerHTML = `
+    <label style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #fbbf24;border-radius:6px;background:rgba(251,191,36,0.12);color:#fbbf24;font-weight:700;font-size:13px;white-space:nowrap;cursor:pointer;">
+      <input type="checkbox" id="synergyIsCrownCheckbox" style="width:15px;height:15px;margin:0;accent-color:#fbbf24;cursor:pointer;">
+      <span>👑 Toj turniri</span>
+    </label>
+  `;
 
-      if (addBtn && !addBtn.parentElement.querySelector('.synergy-player-dropdown')) {
-        const card = addBtn.closest('.card') || document.body;
-        const checkboxes = Array.from(card.querySelectorAll('input[type="checkbox"]')).filter(
-          cb => cb.id !== 'synergyIsCrownCheckbox' && !cb.closest('.synergy-player-dropdown')
-        );
-
-        if (checkboxes.length > 0) {
-          const dropdown = document.createElement('div');
-          dropdown.className = 'synergy-player-dropdown';
-
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'synergy-player-dropbtn';
-
-          const menu = document.createElement('div');
-          menu.className = 'synergy-player-dropmenu';
-
-          checkboxes.forEach(cb => {
-            const parent = cb.closest('label') || cb.parentElement;
-            if (parent) {
-              menu.appendChild(parent);
-            }
-          });
-
-          const updateBtnText = () => {
-            const checked = Array.from(menu.querySelectorAll('input[type="checkbox"]:checked'));
-            if (checked.length === 0) {
-              btn.innerHTML = `<span>O‘yinchilarni tanlang</span><span>▼</span>`;
-            } else if (checked.length === 1) {
-              const labelText = (checked[0].closest('label') || checked[0].parentElement).textContent.trim();
-              const name = labelText.split(/\s+/)[0] || '1 ta o‘yinchi';
-              btn.innerHTML = `<span>${name}</span><span>▼</span>`;
-            } else {
-              btn.innerHTML = `<span>${checked.length} ta tanlandi</span><span>▼</span>`;
-            }
-          };
-
-          btn.addEventListener('click', e => {
-            e.stopPropagation();
-            dropdown.classList.toggle('open');
-          });
-
-          menu.addEventListener('change', updateBtnText);
-
-          document.addEventListener('click', e => {
-            if (!dropdown.contains(e.target)) {
-              dropdown.classList.remove('open');
-            }
-          });
-
-          dropdown.appendChild(btn);
-          dropdown.appendChild(menu);
-          addBtn.insertAdjacentElement('beforebegin', dropdown);
-          updateBtnText();
-        }
-      }
-    } catch (err) {
-      console.error('Synergy admin injection error:', err);
-    }
-  }
-
-  setInterval(injectControls, 800);
-  document.addEventListener('DOMContentLoaded', injectControls);
-})();
+  endInput.insertAdjacentElement("afterend", wrap);
+}, 800);
 </script>
 </body></html>
