@@ -2017,34 +2017,18 @@ function updatePresenceCountsFromState(stateObj) {
   const CROWN_KEY = "synergyClassicCrown_v1";
   const CHAMP_HISTORY_KEY = "synergyChampionHistory_v1";
   const CURRENT_CHAMP_KEY = "synergyCurrentChampion_v1";
-  const PENDING_CHAMP_KEY = "synergyPendingChampion_v1";
   const CROWN_TOUR_META_KEY = "synergyCrownTournamentMeta_v1";
-  const STYLE_ID = "synergyAllInOneCrownStyle";
   const BANNER_ID = "synergyCrownPromoBanner";
-  const SUPABASE_TABLE = "tournament_champion_state";
+  const STYLE_ID = "synergyStableFinalStyle";
 
-  // Agar yuborgan rasmni loyihaga fayl qilib saqlagan bo'lsangiz, masalan "./toj-fon.jpg" deb yozing
-  const CUSTOM_BG_IMAGE_URL = "";
-
-  const ROYAL_CHESS_BG = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='960' height='420' viewBox='0 0 960 420'%3E%3Cdefs%3E%3CradialGradient id='warmSpot' cx='50%25' cy='48%25' r='55%25'%3E%3Cstop offset='0%25' stop-color='%23f59e0b' stop-opacity='0.36'/%3E%3Cstop offset='58%25' stop-color='%2378350f' stop-opacity='0.14'/%3E%3Cstop offset='100%25' stop-color='%23050301' stop-opacity='0'/%3E%3C/radialGradient%3E%3ClinearGradient id='goldPiece' x1='0%25' y1='0%25' x2='100%25' y2='100%3E%3Cstop offset='0%25' stop-color='%23fef08a' stop-opacity='0.60'/%3E%3Cstop offset='50%25' stop-color='%23eab308' stop-opacity='0.36'/%3E%3Cstop offset='100%25' stop-color='%23713f12' stop-opacity='0.16'/%3E%3C/linearGradient%3E%3ClinearGradient id='fallenPiece' x1='0%25' y1='0%25' x2='100%25' y2='0%25'%3E%3Cstop offset='0%25' stop-color='%23e2e8f0' stop-opacity='0.24'/%3E%3Cstop offset='100%25' stop-color='%23334155' stop-opacity='0.08'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='960' height='420' fill='%23070502'/%3E%3Cellipse cx='480' cy='205' rx='440' ry='180' fill='url(%23warmSpot)'/%3E%3Cg transform='translate(170,255) rotate(-78)' fill='url(%23fallenPiece)' stroke='%23cbd5e1' stroke-opacity='0.22' stroke-width='2'%3E%3Cellipse cx='24' cy='8' rx='24' ry='9'/%3E%3Cpath d='M9,14 L39,14 L33,62 L15,62 Z'/%3E%3Ccircle cx='24' cy='73' r='14'/%3E%3C/g%3E%3Cg transform='translate(285,268) rotate(-85)' fill='url(%23fallenPiece)' stroke='%23cbd5e1' stroke-opacity='0.20' stroke-width='2'%3E%3Cellipse cx='22' cy='8' rx='20' ry='8'/%3E%3Cpath d='M8,14 L36,14 L30,54 L14,54 Z'/%3E%3Ccircle cx='22' cy='64' r='12'/%3E%3C/g%3E%3Cg transform='translate(615,264) rotate(84)' fill='url(%23fallenPiece)' stroke='%23cbd5e1' stroke-opacity='0.20' stroke-width='2'%3E%3Cellipse cx='22' cy='8' rx='20' ry='8'/%3E%3Cpath d='M8,14 L36,14 L30,54 L14,54 Z'/%3E%3Ccircle cx='22' cy='64' r='12'/%3E%3C/g%3E%3Cg transform='translate(725,248) rotate(76)' fill='url(%23fallenPiece)' stroke='%23cbd5e1' stroke-opacity='0.22' stroke-width='2'%3E%3Cellipse cx='24' cy='8' rx='24' ry='9'/%3E%3Cpath d='M9,14 L39,14 L33,62 L15,62 Z'/%3E%3Ccircle cx='24' cy='73' r='14'/%3E%3C/g%3E%3Cg transform='translate(432,72)' fill='url(%23goldPiece)' stroke='%23fde047' stroke-opacity='0.45' stroke-width='2.5' stroke-linejoin='round'%3E%3Ccircle cx='48' cy='10' r='7.5'/%3E%3Cpath d='M22,38 L48,18 L74,38 L65,55 L31,55 Z'/%3E%3Cpath d='M30,55 L66,55 L76,162 L20,162 Z'/%3E%3Crect x='10' y='162' width='76' height='16' rx='5'/%3E%3Crect x='4' y='178' width='88' height='15' rx='5'/%3E%3C/g%3E%3C/svg%3E")`;
+  // Rasm faylini loyihaga qo'shgan bo'lsangiz, masalan "./toj-fon.jpg" deb yozing
+  const CUSTOM_BG_URL = "";
 
   const mem = {};
-  let isSyncing = false;
-  let rafId = null;
-  let tableObserver = null;
-  let cloudPullStarted = false;
-  let lastBannerHtml = "";
-  let lastProfileHtml = "";
+  let busy = false;
+  let lastBannerMarkup = "";
 
-  function getBannerBg() {
-    if (CUSTOM_BG_IMAGE_URL && CUSTOM_BG_IMAGE_URL.trim()) {
-      const safe = CUSTOM_BG_IMAGE_URL.trim().replace(/"/g, "%22");
-      return `linear-gradient(155deg, rgba(14, 9, 3, 0.72), rgba(6, 4, 2, 0.88)), url("${safe}")`;
-    }
-    return `linear-gradient(155deg, rgba(20, 13, 3, 0.68), rgba(7, 5, 2, 0.86)), ${ROYAL_CHESS_BG}`;
-  }
-
-  function getStore(k) {
+  function getVal(k) {
     try {
       return window.localStorage.getItem(k);
     } catch (_) {
@@ -2052,24 +2036,15 @@ function updatePresenceCountsFromState(stateObj) {
     }
   }
 
-  function setStore(k, v) {
+  function setVal(k, v) {
     try {
       window.localStorage.setItem(k, v);
     } catch (_) {}
     mem[k] = v;
   }
 
-  function getSupabaseClient() {
-    try {
-      if (window.supabase && typeof window.supabase.from === "function") return window.supabase;
-      if (window.sb && typeof window.sb.from === "function") return window.sb;
-      if (window._supabase && typeof window._supabase.from === "function") return window._supabase;
-    } catch (_) {}
-    return null;
-  }
-
-  function cleanName(txt) {
-    return String(txt || "")
+  function normName(s) {
+    return String(s || "")
       .replace(/👑|🏆|⚔️/g, "")
       .replace(/\bchampion\b|\bchempion\b|\btojdor\b/gi, "")
       .replace(/\s*\[[^\]]*\]\s*/g, " ")
@@ -2079,8 +2054,8 @@ function updatePresenceCountsFromState(stateObj) {
       .toLowerCase();
   }
 
-  function displayName(txt) {
-    return String(txt || "")
+  function showName(s) {
+    return String(s || "")
       .replace(/👑|🏆|⚔️/g, "")
       .replace(/\bchampion\b|\bchempion\b|\btojdor\b/gi, "")
       .replace(/\s*\[[^\]]*\]\s*/g, " ")
@@ -2089,31 +2064,9 @@ function updatePresenceCountsFromState(stateObj) {
       .trim();
   }
 
-  function formatTcLabel(raw) {
-    const s = String(raw || "").trim();
-    const map = {
-      "10+0": "Rapid 10 min (10+0)",
-      "15+10": "Rapid 15+10",
-      "5+0": "Blitz 5 min (5+0)",
-      "3+2": "Blitz 3+2"
-    };
-    return map[s] || s || "10+0";
-  }
-
-  function normTcCode(raw) {
-    const s = String(raw || "").toLowerCase().trim();
-    const plusMatch = s.match(/(\d+)\s*\+\s*(\d+)/);
-    if (plusMatch) return `${plusMatch[1]}+${plusMatch[2]}`;
-    if (/rapid\s*10|10\s*min/i.test(s)) return "10+0";
-    if (/15\s*\+\s*10/i.test(s)) return "15+10";
-    if (/blitz\s*5|5\s*min/i.test(s)) return "5+0";
-    if (/3\s*\+\s*2/i.test(s)) return "3+2";
-    return s || "10+0";
-  }
-
-  function readCrown() {
+  function readCrownState() {
     try {
-      const d = JSON.parse(getStore(CROWN_KEY) || "{}");
+      const d = JSON.parse(getVal(CROWN_KEY) || "{}");
       return {
         champion: typeof d.champion === "string" ? d.champion : "",
         timeControl: typeof d.timeControl === "string" ? d.timeControl : ""
@@ -2123,962 +2076,365 @@ function updatePresenceCountsFromState(stateObj) {
     }
   }
 
-  function writeCrown(data) {
-    setStore(
-      CROWN_KEY,
-      JSON.stringify({
-        champion: data.champion || "",
-        timeControl: data.timeControl || ""
-      })
-    );
-    pushToCloud();
-  }
-
-  function readCrownTourMeta() {
+  function readMetaState() {
     try {
-      const raw = JSON.parse(getStore(CROWN_TOUR_META_KEY) || "null");
+      const raw = JSON.parse(getVal(CROWN_TOUR_META_KEY) || "null");
       return raw && typeof raw === "object" ? raw : null;
     } catch (_) {
       return null;
     }
   }
 
-  function writeCrownTourMeta(meta) {
-    setStore(CROWN_TOUR_META_KEY, JSON.stringify(meta || {}));
-    pushToCloud();
+  function readCurrentChampState() {
+    return normName(getVal(CURRENT_CHAMP_KEY) || "");
   }
 
-  function readCurrentChampion() {
-    return cleanName(getStore(CURRENT_CHAMP_KEY) || "");
-  }
-
-  function writeCurrentChampion(name) {
-    setStore(CURRENT_CHAMP_KEY, cleanName(name));
-    pushToCloud();
-  }
-
-  function readChampHistory() {
+  function readHistoryState() {
     try {
-      const raw = JSON.parse(getStore(CHAMP_HISTORY_KEY) || "{}");
+      const raw = JSON.parse(getVal(CHAMP_HISTORY_KEY) || "{}");
       return raw && typeof raw === "object" ? raw : {};
     } catch (_) {
       return {};
     }
   }
 
-  function writeChampHistory(hist) {
-    setStore(CHAMP_HISTORY_KEY, JSON.stringify(hist || {}));
-    pushToCloud();
-  }
-
-  function readPendingChamp() {
-    try {
-      const raw = getStore(PENDING_CHAMP_KEY);
-      if (!raw) return null;
-      const p = JSON.parse(raw);
-      return p && typeof p === "object" ? p : null;
-    } catch (_) {
-      return null;
+  function getBannerBgRule() {
+    if (CUSTOM_BG_URL && CUSTOM_BG_URL.trim()) {
+      const safe = CUSTOM_BG_URL.trim().replace(/"/g, "%22");
+      return `linear-gradient(155deg, rgba(14, 9, 3, 0.72), rgba(6, 4, 2, 0.88)), url("${safe}")`;
     }
+    return `linear-gradient(155deg, rgba(28, 17, 4, 0.88), rgba(10, 7, 3, 0.96))`;
   }
 
-  function writePendingChamp(p) {
-    if (!p) {
-      setStore(PENDING_CHAMP_KEY, "");
-    } else {
-      setStore(PENDING_CHAMP_KEY, JSON.stringify(p));
+  function applyStyles() {
+    let st = document.getElementById(STYLE_ID);
+    if (!st) {
+      st = document.createElement("style");
+      st.id = STYLE_ID;
+      (document.head || document.documentElement).appendChild(st);
     }
-  }
-
-  async function pullFromCloudOnce() {
-    if (cloudPullStarted) return;
-    const sb = getSupabaseClient();
-    if (!sb) return;
-    cloudPullStarted = true;
-    try {
-      const { data, error } = await sb
-        .from(SUPABASE_TABLE)
-        .select("classic_crown, champion_history")
-        .eq("id", "global")
-        .maybeSingle();
-      if (error || !data) return;
-
-      if (data.classic_crown && typeof data.classic_crown === "object") {
-        const cur = readCrown();
-        setStore(
-          CROWN_KEY,
-          JSON.stringify({
-            champion:
-              typeof data.classic_crown.champion === "string" && data.classic_crown.champion
-                ? data.classic_crown.champion
-                : cur.champion,
-            timeControl:
-              typeof data.classic_crown.timeControl === "string" && data.classic_crown.timeControl
-                ? data.classic_crown.timeControl
-                : cur.timeControl
-          })
-        );
-        if (typeof data.classic_crown.currentChampion === "string" && data.classic_crown.currentChampion) {
-          setStore(CURRENT_CHAMP_KEY, cleanName(data.classic_crown.currentChampion));
-        }
-        if (data.classic_crown.crownTourMeta && typeof data.classic_crown.crownTourMeta === "object") {
-          setStore(CROWN_TOUR_META_KEY, JSON.stringify(data.classic_crown.crownTourMeta));
-        }
+    st.textContent = `
+      .synergy-champ-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        margin-left: 6px;
+        padding: 2px 7px;
+        border-radius: 999px;
+        border: 1px solid rgba(251, 191, 36, 0.58);
+        background: rgba(251, 191, 36, 0.15);
+        color: #fbbf24;
+        font-size: 11px;
+        font-weight: 700;
+        line-height: 1.2;
+        vertical-align: middle;
+        pointer-events: none;
+        user-select: none;
       }
-      if (data.champion_history && typeof data.champion_history === "object") {
-        setStore(CHAMP_HISTORY_KEY, JSON.stringify(data.champion_history));
+      .synergy-crown-badge {
+        display: inline-flex;
+        align-items: center;
+        margin-left: 6px;
+        font-size: 14px;
+        line-height: 1;
+        vertical-align: middle;
+        pointer-events: none;
+        user-select: none;
       }
-      scheduleSync();
-    } catch (_) {}
-  }
-
-  async function pushToCloud() {
-    const sb = getSupabaseClient();
-    if (!sb) return;
-    try {
-      const crown = readCrown();
-      const hist = readChampHistory();
-      const meta = readCrownTourMeta();
-      await sb.from(SUPABASE_TABLE).upsert(
-        {
-          id: "global",
-          classic_crown: {
-            ...crown,
-            currentChampion: readCurrentChampion(),
-            crownTourMeta: meta
-          },
-          champion_history: hist,
-          updated_at: new Date().toISOString()
-        },
-        { onConflict: "id" }
-      );
-    } catch (_) {}
-  }
-
-  function injectStyle() {
-    try {
-      let s = document.getElementById(STYLE_ID);
-      if (!s) {
-        s = document.createElement("style");
-        s.id = STYLE_ID;
-        (document.head || document.documentElement).appendChild(s);
+      #${BANNER_ID} {
+        position: relative;
+        overflow: hidden;
+        margin: 14px 0 18px 0;
+        padding: 22px 24px;
+        border-radius: 16px;
+        border: 1px solid rgba(251, 191, 36, 0.72);
+        background-color: #090603;
+        background-image: ${getBannerBgRule()};
+        background-size: cover;
+        background-position: center;
+        background-repeat: no-repeat;
+        box-shadow: 0 14px 34px rgba(0, 0, 0, 0.58);
+        color: #f5f5f4;
       }
-      s.textContent = `
-        #adminCrownInline {
-          display: inline-flex;
-          align-items: center;
-          gap: 6px;
-          margin-left: 10px;
-          padding: 6px 10px;
-          border: 1px solid #fbbf24;
-          border-radius: 6px;
-          background: rgba(251, 191, 36, 0.12);
-          color: #fbbf24;
-          font-weight: 700;
-          font-size: 13px;
-          vertical-align: middle;
-          cursor: pointer;
-          white-space: nowrap;
-        }
-        #adminCrownInline input[type="checkbox"] {
-          width: 15px;
-          height: 15px;
-          margin: 0;
-          accent-color: #fbbf24;
-          cursor: pointer;
-        }
-        #adminCrownTimeInput {
-          margin-left: 8px;
-          padding: 6px 10px;
-          width: 150px;
-          border: 1px solid rgba(251, 191, 36, 0.55);
-          border-radius: 6px;
-          background: #0d0a04;
-          color: #f5f5f4;
-          font-size: 13px;
-          vertical-align: middle;
-        }
-        #adminCrownTimeInput::placeholder {
-          color: rgba(245, 245, 244, 0.5);
-        }
-        .admin-players-collapsed > :not(.admin-players-toggle) {
-          display: none !important;
-        }
-        .admin-players-toggle {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          width: 100%;
-          padding: 8px 12px;
-          margin-bottom: 6px;
-          background: #0d0a04;
-          border: 1px solid rgba(251, 191, 36, 0.45);
-          border-radius: 6px;
-          color: #f5f5f4;
-          font-size: 13px;
-          font-weight: 600;
-          cursor: pointer;
-        }
-        .synergy-crown-badge {
-          display: inline-flex;
-          align-items: center;
-          margin-left: 6px;
-          font-size: 14px;
-          line-height: 1;
-          vertical-align: middle;
-          pointer-events: none;
-          user-select: none;
-        }
-        .synergy-champ-tag {
-          display: inline-flex;
-          align-items: center;
-          gap: 4px;
-          margin-left: 6px;
-          padding: 2px 7px;
-          border-radius: 999px;
-          border: 1px solid rgba(251, 191, 36, 0.58);
-          background: rgba(251, 191, 36, 0.15);
-          color: #fbbf24;
-          font-size: 11px;
-          font-weight: 700;
-          line-height: 1.2;
-          vertical-align: middle;
-          pointer-events: none;
-          user-select: none;
-        }
-        #${BANNER_ID} {
-          position: relative;
-          overflow: hidden;
-          margin: 14px 0 18px 0;
-          padding: 22px 24px;
-          border-radius: 16px;
-          border: 1px solid rgba(251, 191, 36, 0.72);
-          background-color: #080502;
-          background-image: ${getBannerBg()};
-          background-size: cover;
-          background-position: center;
-          background-repeat: no-repeat;
-          box-shadow: 0 14px 34px rgba(0, 0, 0, 0.58);
-          color: #f5f5f4;
-        }
-        .synergy-crown-top {
-          position: relative;
-          z-index: 1;
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          text-align: center;
-          gap: 6px;
-          padding-bottom: 14px;
-          margin-bottom: 14px;
-          border-bottom: 1px solid rgba(251, 191, 36, 0.28);
-        }
-        .synergy-crown-icon-big {
-          font-size: 34px;
-          line-height: 1;
-          filter: drop-shadow(0 3px 10px rgba(251, 191, 36, 0.45));
-        }
-        .synergy-crown-tour-name {
-          margin: 0;
-          font-size: 21px;
-          font-weight: 800;
-          color: #fef3c7;
-          text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8);
-        }
-        .synergy-crown-time-row {
-          display: flex;
-          flex-wrap: wrap;
-          justify-content: center;
-          gap: 8px;
-          margin-top: 4px;
-        }
-        .synergy-time-pill {
-          padding: 5px 12px;
-          border-radius: 8px;
-          background: rgba(10, 7, 3, 0.84);
-          border: 1px solid rgba(251, 191, 36, 0.42);
-          color: #fcd34d;
-          font-size: 12px;
-          font-weight: 600;
-        }
-        .synergy-crown-grid {
-          position: relative;
-          z-index: 1;
-          display: grid;
-          grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-          gap: 12px;
-        }
-        .synergy-crown-box {
-          padding: 12px 14px;
-          border-radius: 10px;
-          background: rgba(9, 6, 3, 0.84);
-          border: 1px solid rgba(251, 191, 36, 0.28);
-        }
-        .synergy-crown-box-label {
-          font-size: 11px;
-          font-weight: 700;
-          text-transform: uppercase;
-          letter-spacing: 0.04em;
-          color: #fbbf24;
-          margin-bottom: 6px;
-        }
-        .synergy-tojdor-nick {
-          font-size: 16px;
-          font-weight: 800;
-          color: #fffbeb;
-        }
-        .synergy-challengers-list {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 6px;
-        }
-        .synergy-challenger-chip {
-          display: inline-flex;
-          align-items: center;
-          padding: 4px 10px;
-          border-radius: 999px;
-          background: rgba(251, 191, 36, 0.16);
-          border: 1px solid rgba(251, 191, 36, 0.38);
-          color: #fef3c7;
-          font-size: 12px;
-          font-weight: 600;
-        }
-        #synergyProfileChampHistory {
-          margin-top: 16px;
-          padding: 14px 16px;
-          border-radius: 10px;
-          border: 1px solid rgba(251, 191, 36, 0.35);
-          background: rgba(13, 10, 4, 0.9);
-          color: #f5f5f4;
-        }
-        #synergyProfileChampHistory h3 {
-          margin: 0 0 10px 0;
-          font-size: 15px;
-          color: #fbbf24;
-        }
-        .synergy-champ-item {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          gap: 10px;
-          padding: 8px 10px;
-          margin-bottom: 6px;
-          border-radius: 6px;
-          background: rgba(251, 191, 36, 0.07);
-          font-size: 13px;
-        }
-        .synergy-champ-item:last-child {
-          margin-bottom: 0;
-        }
-      `;
-    } catch (_) {}
+      .synergy-crown-top {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 6px;
+        padding-bottom: 14px;
+        margin-bottom: 14px;
+        border-bottom: 1px solid rgba(251, 191, 36, 0.28);
+      }
+      .synergy-crown-icon-big {
+        font-size: 34px;
+        line-height: 1;
+      }
+      .synergy-crown-tour-name {
+        margin: 0;
+        font-size: 21px;
+        font-weight: 800;
+        color: #fef3c7;
+      }
+      .synergy-crown-time-row {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 8px;
+        margin-top: 4px;
+      }
+      .synergy-time-pill {
+        padding: 5px 12px;
+        border-radius: 8px;
+        background: rgba(10, 7, 3, 0.84);
+        border: 1px solid rgba(251, 191, 36, 0.42);
+        color: #fcd34d;
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .synergy-crown-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 12px;
+      }
+      .synergy-crown-box {
+        padding: 12px 14px;
+        border-radius: 10px;
+        background: rgba(9, 6, 3, 0.84);
+        border: 1px solid rgba(251, 191, 36, 0.28);
+      }
+      .synergy-crown-box-label {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #fbbf24;
+        margin-bottom: 6px;
+      }
+      .synergy-tojdor-nick {
+        font-size: 16px;
+        font-weight: 800;
+        color: #fffbeb;
+      }
+      .synergy-challengers-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .synergy-challenger-chip {
+        display: inline-flex;
+        align-items: center;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: rgba(251, 191, 36, 0.16);
+        border: 1px solid rgba(251, 191, 36, 0.38);
+        color: #fef3c7;
+        font-size: 12px;
+        font-weight: 600;
+      }
+    `;
   }
 
-  function isMainHomeScreen() {
+  function isOnHomePage() {
     const h = String(window.location.hash || "").trim().toLowerCase();
     if (h.startsWith("#p/")) return false;
     if (/admin|tour|turnir|jadval|qatnash|board|game|play|match/i.test(h)) return false;
-    if (document.getElementById("atour-end")) return false;
     if (document.querySelector("chess-board, .chessboard, [data-board], canvas.board")) return false;
     return !h || h === "#" || h === "#/" || h === "#home" || h === "#main";
   }
 
-  function findHomeMount() {
-    const candidates = [
-      document.getElementById("home"),
-      document.querySelector(".home-view"),
-      document.querySelector("[data-view='home']"),
-      document.querySelector("main"),
-      document.getElementById("app")
-    ];
-    for (const el of candidates) {
-      if (el) return el;
-    }
-    return null;
+  function getHomeContainer() {
+    return (
+      document.getElementById("home") ||
+      document.querySelector(".home-view") ||
+      document.querySelector("[data-view='home']") ||
+      document.querySelector("main") ||
+      document.getElementById("app") ||
+      null
+    );
   }
 
-  function getActiveTimeControl() {
-    const activeTab = document.querySelector("button[data-tctab].on, .tog button.on, button[data-tctab].active");
-    if (activeTab) {
-      return normTcCode(activeTab.getAttribute("data-tctab") || activeTab.textContent || "");
-    }
-    const customInput = document.getElementById("adminCrownTimeInput");
-    if (customInput && String(customInput.value || "").trim()) {
-      return normTcCode(customInput.value);
-    }
-    return "10+0";
-  }
-
-  function getTableRows() {
+  function getRows() {
     return Array.from(document.querySelectorAll("table tr")).filter(
       (tr) => !tr.closest(`#${BANNER_ID}`) && tr.querySelectorAll("td").length >= 2 && tr.querySelectorAll("th").length === 0
     );
   }
 
-  function getStandingsSnapshot() {
-    const rows = getTableRows();
-    const list = [];
-    rows.forEach((tr, idx) => {
+  function syncTableBadges(crown, champOwner) {
+    const activeCrownOwner = normName(crown.champion);
+    const rows = getRows();
+
+    rows.forEach((tr) => {
       const tds = Array.from(tr.querySelectorAll("td"));
-      if (!tds[1]) return;
-      const target =
-        tds[1].querySelector("a") ||
-        tds[1].querySelector("span:not(.synergy-champ-tag):not(.synergy-crown-badge), strong, b") ||
-        tds[1];
-      const name = displayName(target.textContent);
-      if (!name) return;
-      const rankText = (tds[0]?.textContent || "").trim() || String(idx + 1);
-      const ptsText = tds[tds.length - 1] ? String(tds[tds.length - 1].textContent || "").trim() : "0";
-      list.push({
-        rank: rankText,
-        name,
-        cleanName: cleanName(name),
-        points: ptsText
-      });
+      const cell = tds[1];
+      if (!cell) return;
+
+      const nameNode =
+        cell.querySelector("a") ||
+        cell.querySelector("span:not(.synergy-champ-tag):not(.synergy-crown-badge), strong, b") ||
+        cell;
+      const pName = normName(nameNode.textContent);
+      if (!pName) return;
+
+      const showChamp = Boolean(champOwner && pName === champOwner);
+      const showCrown = Boolean(activeCrownOwner && pName === activeCrownOwner);
+
+      let champTag = cell.querySelector(".synergy-champ-tag");
+      if (showChamp) {
+        if (!champTag) {
+          champTag = document.createElement("span");
+          champTag.className = "synergy-champ-tag";
+          champTag.textContent = "🏆 Champion";
+          nameNode.insertAdjacentElement("afterend", champTag);
+        }
+      } else if (champTag) {
+        champTag.remove();
+        champTag = null;
+      }
+
+      let crownTag = cell.querySelector(".synergy-crown-badge");
+      if (showCrown) {
+        if (!crownTag) {
+          crownTag = document.createElement("span");
+          crownTag.className = "synergy-crown-badge";
+          crownTag.textContent = "👑";
+          const anchor = champTag || nameNode;
+          anchor.insertAdjacentElement("afterend", crownTag);
+        }
+      } else if (crownTag) {
+        crownTag.remove();
+      }
     });
-    return list;
   }
 
-  function getFirstPlacePlayer() {
-    const list = getStandingsSnapshot();
-    for (const item of list) {
-      if (/^1\b/.test(item.rank)) return item;
+  function syncHomeBanner(crown) {
+    const meta = readMetaState();
+    const active = Boolean(meta && meta.active);
+    const onHome = isOnHomePage();
+    const mount = getHomeContainer();
+    let banner = document.getElementById(BANNER_ID);
+
+    if (!active || !onHome || !mount) {
+      if (banner && banner.style.display !== "none") {
+        banner.style.display = "none";
+      }
+      return;
     }
-    return list[0] || null;
-  }
 
-  function collectCheckedChallengers() {
-    const cbs = Array.from(document.querySelectorAll('input[type="checkbox"]')).filter(
-      (c) => c.id !== "adminCrownCheckbox" && c.checked
-    );
-    const list = [];
-    for (const cb of cbs) {
-      const box = cb.closest("label, li, div, tr") || cb.parentElement;
-      if (!box) continue;
-      const firstPart = String(box.textContent || "").trim().split(/\s+/)[0];
-      const nick = displayName(firstPart || box.textContent);
-      if (nick) list.push(nick);
+    if (!banner) {
+      banner = document.createElement("section");
+      banner.id = BANNER_ID;
+      mount.prepend(banner);
+    } else if (banner.parentElement !== mount) {
+      mount.prepend(banner);
     }
-    return [...new Set(list)];
-  }
 
-  function extractStartAndEndTimes() {
-    let startTime = "";
-    let endTime = "";
-    const fields = Array.from(document.querySelectorAll("input, select"));
-    for (const f of fields) {
-      if (f.id === "adminCrownTimeInput") continue;
-      const metaStr = `${f.id || ""} ${f.name || ""} ${f.placeholder || ""} ${f.getAttribute("aria-label") || ""}`.toLowerCase();
-      const val = String(f.value || "").trim();
-      if (!val) continue;
-      if (!startTime && /start|boshlan|boshlash|begin|from/i.test(metaStr)) startTime = val;
-      else if (!endTime && /end|tugash|tugay|finish|until|to\b|atour-end/i.test(metaStr)) endTime = val;
+    if (banner.style.display !== "block") {
+      banner.style.display = "block";
     }
-    const endEl = document.getElementById("atour-end");
-    if (!endTime && endEl && String(endEl.value || "").trim()) {
-      endTime = String(endEl.value || "").trim();
-    }
-    return { startTime, endTime };
-  }
 
-  function getTourTitle() {
-    const inputs = Array.from(document.querySelectorAll("input[type='text'], input:not([type])"));
-    for (const inp of inputs) {
-      if (inp.id === "adminCrownTimeInput") continue;
-      const ph = String(inp.placeholder || "").toLowerCase();
-      const val = String(inp.value || "").trim();
-      if (val && (/turnir|nom|title|name/i.test(ph) || inp.closest("#atour-end")?.parentElement)) {
-        return val;
-      }
-    }
-    return "Toj Turniri";
-  }
-
-  function recordChampionTitle(playerName, tcCode, pointsText) {
-    const cleanPlayer = cleanName(playerName);
-    if (!cleanPlayer) return false;
-
-    const code = normTcCode(tcCode);
-    const hist = readChampHistory();
-    const list = Array.isArray(hist[cleanPlayer]) ? hist[cleanPlayer] : [];
-
-    const nowLabel = new Date().toLocaleString("uz-UZ", {
-      year: "numeric",
-      month: "short",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit"
-    });
-
-    const entry = {
-      tcCode: code,
-      tcLabel: formatTcLabel(code),
-      title: "Champion",
-      points: pointsText || "",
-      date: nowLabel
-    };
-
-    const filtered = list.filter((item) => !(item && item.tcCode === code && item.date === nowLabel));
-    filtered.unshift(entry);
-    hist[cleanPlayer] = filtered.slice(0, 30);
-    writeChampHistory(hist);
-    writeCurrentChampion(cleanPlayer);
-    return true;
-  }
-
-  function handleSaveTimeTriggered() {
-    try {
-      const activeTc = getActiveTimeControl();
-      const first = getFirstPlacePlayer();
-      if (first && first.cleanName) {
-        recordChampionTitle(first.cleanName, activeTc, first.points);
-        writePendingChamp(null);
-      } else {
-        writePendingChamp({ tcCode: activeTc, at: Date.now() });
-      }
-      scheduleSync();
-    } catch (_) {}
-  }
-
-  function renderMainMenuBanner(standings, crown) {
-    try {
-      const meta = readCrownTourMeta();
-      const isActive = Boolean(meta && meta.active);
-      const onHome = isMainHomeScreen();
-      const mount = findHomeMount();
-      let banner = document.getElementById(BANNER_ID);
-
-      if (!isActive || !onHome || !mount) {
-        if (banner && banner.style.display !== "none") {
-          banner.style.display = "none";
-        }
-        return;
-      }
-
-      if (!banner) {
-        banner = document.createElement("section");
-        banner.id = BANNER_ID;
-        mount.prepend(banner);
-      } else if (banner.parentElement !== mount) {
-        mount.prepend(banner);
-      }
-
-      if (banner.style.display !== "block") {
-        banner.style.display = "block";
-      }
-
-      const tourName = (meta && meta.title) || "Toj Turniri";
-      const tcInput = document.getElementById("adminCrownTimeInput");
-      const rawTc =
-        (meta && meta.timeControl) ||
-        (tcInput && String(tcInput.value || "").trim()) ||
-        crown.timeControl ||
-        "10+0";
-      const tcText = formatTcLabel(rawTc);
-      const startText = (meta && meta.startTime) || "Belgilanmagan";
-      const endText = (meta && meta.endTime) || "Belgilanmagan";
-
-      const tableNicks = standings.map((s) => s.name);
-      const tojdorRaw = crown.champion || (meta && meta.tojdor) || tableNicks[0] || "Aniqlanmoqda";
-      const tojdorNick = displayName(tojdorRaw) || "Aniqlanmoqda";
-      const tojdorKey = cleanName(tojdorNick);
-
-      const savedChallengers = Array.isArray(meta && meta.challengers) ? meta.challengers : [];
-      const challengers = [...new Set([...savedChallengers, ...tableNicks])]
-        .map((n) => displayName(n))
-        .filter((n) => n && cleanName(n) !== tojdorKey);
-
-      const challengersHtml = challengers.length
-        ? challengers.map((nick) => `<span class="synergy-challenger-chip">⚔️ ${nick}</span>`).join("")
-        : `<span style="opacity:.75; font-size:12px;">Da’vogarlar ro‘yxati shakllanmoqda</span>`;
-
-      const html = `
-        <div class="synergy-crown-top">
-          <div class="synergy-crown-icon-big">👑</div>
-          <h2 class="synergy-crown-tour-name">${tourName}</h2>
-          <div class="synergy-crown-time-row">
-            <span class="synergy-time-pill">⏱ Vaqt nazorati: ${tcText}</span>
-            <span class="synergy-time-pill">🟢 Boshlanish: ${startText}</span>
-            <span class="synergy-time-pill">🔴 Tugash: ${endText}</span>
-          </div>
-        </div>
-        <div class="synergy-crown-grid">
-          <div class="synergy-crown-box">
-            <div class="synergy-crown-box-label">👑 Amaldagi Tojdor</div>
-            <div class="synergy-tojdor-nick">${tojdorNick}</div>
-          </div>
-          <div class="synergy-crown-box">
-            <div class="synergy-crown-box-label">⚔️ Da’vogarlar (${challengers.length})</div>
-            <div class="synergy-challengers-list">${challengersHtml}</div>
-          </div>
-        </div>
-      `;
-
-      if (lastBannerHtml !== html) {
-        lastBannerHtml = html;
-        banner.innerHTML = html;
-      }
-    } catch (_) {}
-  }
-
-  function renderProfileHistory() {
-    try {
-      const hash = String(window.location.hash || "");
-      const m = hash.match(/#p\/([^/?#]+)/i);
-      const app = document.getElementById("app") || document.body;
-      const existing = document.getElementById("synergyProfileChampHistory");
-
-      if (!m || !m[1]) {
-        if (existing) existing.remove();
-        lastProfileHtml = "";
-        return;
-      }
-
-      const profileUser = cleanName(decodeURIComponent(m[1]));
-      const hist = readChampHistory();
-      const records = Array.isArray(hist[profileUser]) ? hist[profileUser] : [];
-
-      if (!records.length) {
-        if (existing) existing.remove();
-        lastProfileHtml = "";
-        return;
-      }
-
-      const html = `
-        <h3>🏆 Chempionlik tarixi (${records.length} ta unvon)</h3>
-        ${records
-          .map(
-            (r) => `
-          <div class="synergy-champ-item">
-            <div>
-              <strong>🏆 ${r.title || "Champion"}</strong> — <span>${r.tcLabel || formatTcLabel(r.tcCode)}</span>
-              ${r.points ? `<span style="opacity:.75;"> · Achko: ${r.points}</span>` : ""}
-            </div>
-            <div style="opacity:.8; font-size:12px;">${r.date || ""}</div>
-          </div>
-        `
-          )
-          .join("")}
-      `;
-
-      if (existing) {
-        if (lastProfileHtml !== html) {
-          lastProfileHtml = html;
-          existing.innerHTML = html;
-        }
-      } else if (app) {
-        const box = document.createElement("section");
-        box.id = "synergyProfileChampHistory";
-        lastProfileHtml = html;
-        box.innerHTML = html;
-        app.appendChild(box);
-      }
-    } catch (_) {}
-  }
-
-  function syncAllNow() {
-    if (isSyncing) return;
-    isSyncing = true;
-    try {
-      injectStyle();
-
-      const standings = getStandingsSnapshot();
-      const first = getFirstPlacePlayer();
-      const pending = readPendingChamp();
-
-      if (pending && first && first.cleanName) {
-        const tcToRecord = getActiveTimeControl() || pending.tcCode || "10+0";
-        if (recordChampionTitle(first.cleanName, tcToRecord, first.points)) {
-          writePendingChamp(null);
-        }
-      }
-
-      const crown = readCrown();
-      const activeCrownOwner = cleanName(crown.champion);
-
-      let activeChampOwner = readCurrentChampion();
-      const hist = readChampHistory();
-      if (!activeChampOwner) {
-        const histKeys = Object.keys(hist).filter((k) => Array.isArray(hist[k]) && hist[k].length > 0);
-        if (histKeys.length > 0) {
-          activeChampOwner = cleanName(histKeys[0]);
-          setStore(CURRENT_CHAMP_KEY, activeChampOwner);
-        }
-      }
-
-      const rows = getTableRows();
-      rows.forEach((tr) => {
+    const tableNames = getRows()
+      .map((tr) => {
         const tds = Array.from(tr.querySelectorAll("td"));
-        const cell = tds[1];
-        if (!cell) return;
+        const target = tds[1]?.querySelector("a") || tds[1]?.querySelector("span:not(.synergy-champ-tag):not(.synergy-crown-badge), strong, b") || tds[1];
+        return showName(target?.textContent || "");
+      })
+      .filter(Boolean);
 
-        const target =
-          cell.querySelector("a") ||
-          cell.querySelector("span:not(.synergy-champ-tag):not(.synergy-crown-badge), strong, b") ||
-          cell;
-        const pName = cleanName(target.textContent);
-        if (!pName) return;
+    const tourName = (meta && meta.title) || "Toj Turniri";
+    const tcVal = (meta && meta.timeControl) || crown.timeControl || "10+0";
+    const startVal = (meta && meta.startTime) || "Belgilanmagan";
+    const endVal = (meta && meta.endTime) || "Belgilanmagan";
 
-        const needChamp = Boolean(activeChampOwner && pName === activeChampOwner);
-        const needCrown = Boolean(activeCrownOwner && pName === activeCrownOwner);
+    const tojdorRaw = crown.champion || (meta && meta.tojdor) || tableNames[0] || "Aniqlanmoqda";
+    const tojdorNick = showName(tojdorRaw) || "Aniqlanmoqda";
+    const tojdorKey = normName(tojdorNick);
 
-        let champEl = cell.querySelector(".synergy-champ-tag");
-        if (needChamp) {
-          const tcs = Array.isArray(hist[pName])
-            ? [...new Set(hist[pName].map((x) => x.tcCode).filter(Boolean))].join(", ")
-            : "";
-          if (!champEl) {
-            champEl = document.createElement("span");
-            champEl.className = "synergy-champ-tag";
-            champEl.textContent = "🏆 Champion";
-            champEl.title = tcs ? `Amaldagi chempion · Tarix: ${tcs}` : "Amaldagi chempion";
-            target.insertAdjacentElement("afterend", champEl);
-          }
-        } else if (champEl) {
-          champEl.remove();
-          champEl = null;
+    const savedChallengers = Array.isArray(meta && meta.challengers) ? meta.challengers : [];
+    const challengers = [...new Set([...savedChallengers, ...tableNames])]
+      .map((n) => showName(n))
+      .filter((n) => n && normName(n) !== tojdorKey);
+
+    const challengersHtml = challengers.length
+      ? challengers.map((n) => `<span class="synergy-challenger-chip">⚔️ ${n}</span>`).join("")
+      : `<span style="opacity:.75; font-size:12px;">Da’vogarlar ro‘yxati shakllanmoqda</span>`;
+
+    const markup = `
+      <div class="synergy-crown-top">
+        <div class="synergy-crown-icon-big">👑</div>
+        <h2 class="synergy-crown-tour-name">${tourName}</h2>
+        <div class="synergy-crown-time-row">
+          <span class="synergy-time-pill">⏱ Vaqt nazorati: ${tcVal}</span>
+          <span class="synergy-time-pill">🟢 Boshlanish: ${startVal}</span>
+          <span class="synergy-time-pill">🔴 Tugash: ${endVal}</span>
+        </div>
+      </div>
+      <div class="synergy-crown-grid">
+        <div class="synergy-crown-box">
+          <div class="synergy-crown-box-label">👑 Amaldagi Tojdor</div>
+          <div class="synergy-tojdor-nick">${tojdorNick}</div>
+        </div>
+        <div class="synergy-crown-box">
+          <div class="synergy-crown-box-label">⚔️ Da’vogarlar (${challengers.length})</div>
+          <div class="synergy-challengers-list">${challengersHtml}</div>
+        </div>
+      </div>
+    `;
+
+    if (lastBannerMarkup !== markup) {
+      lastBannerMarkup = markup;
+      banner.innerHTML = markup;
+    }
+  }
+
+  function runPass() {
+    if (busy) return;
+    busy = true;
+    try {
+      applyStyles();
+      const crown = readCrownState();
+      let champOwner = readCurrentChampState();
+      if (!champOwner) {
+        const hist = readHistoryState();
+        const keys = Object.keys(hist).filter((k) => Array.isArray(hist[k]) && hist[k].length > 0);
+        if (keys.length > 0) {
+          champOwner = normName(keys[0]);
+          setVal(CURRENT_CHAMP_KEY, champOwner);
         }
-
-        let crownEl = cell.querySelector(".synergy-crown-badge");
-        const crownTitle = crown.timeControl
-          ? `Tojdor — Toj turniri (${crown.timeControl})`
-          : "Tojdor — Toj turniri g‘olibi";
-
-        if (needCrown) {
-          if (!crownEl) {
-            crownEl = document.createElement("span");
-            crownEl.className = "synergy-crown-badge";
-            crownEl.textContent = "👑";
-            crownEl.title = crownTitle;
-            const anchor = champEl || target;
-            anchor.insertAdjacentElement("afterend", crownEl);
-          } else if (crownEl.title !== crownTitle) {
-            crownEl.title = crownTitle;
-          }
-        } else if (crownEl) {
-          crownEl.remove();
-        }
-      });
-
-      renderMainMenuBanner(standings, crown);
-      renderProfileHistory();
-      observeTablesOnly();
+      }
+      syncTableBadges(crown, champOwner);
+      syncHomeBanner(crown);
     } catch (_) {
     } finally {
-      isSyncing = false;
+      busy = false;
     }
   }
 
-  function scheduleSync() {
-    if (rafId !== null) return;
-    rafId = requestAnimationFrame(() => {
-      rafId = null;
-      syncAllNow();
-    });
-  }
-
-  function observeTablesOnly() {
-    const tables = Array.from(document.querySelectorAll("table")).filter(
-      (tbl) => !tbl.closest(`#${BANNER_ID}`)
-    );
-    if (!tables.length) return;
-
-    if (!tableObserver) {
-      tableObserver = new MutationObserver(() => {
-        if (!isSyncing) {
-          scheduleSync();
-        }
-      });
-    }
-
-    tables.forEach((tbl) => {
-      if (tbl.dataset.synergyTableObserved !== "1") {
-        tbl.dataset.synergyTableObserved = "1";
-        tableObserver.observe(tbl, { childList: true, subtree: true });
-      }
-    });
-  }
-
-  function findPlayersBox(cbs) {
-    if (!cbs.length) return null;
-    let el = cbs[0].parentElement;
-    while (el && el !== document.body) {
-      const boxCbs = el.querySelectorAll('input[type="checkbox"]');
-      const hasAddBtn = Array.from(el.querySelectorAll("button")).some((b) =>
-        /turnir\s*qo/i.test((b.textContent || "").trim())
-      );
-      if (boxCbs.length === cbs.length && !hasAddBtn && el.children.length >= 1) {
-        const inner = Array.from(el.children).find(
-          (ch) => ch.querySelectorAll('input[type="checkbox"]').length === cbs.length
-        );
-        return inner || el;
-      }
-      el = el.parentElement;
-    }
-    return cbs[0].parentElement;
-  }
-
-  function bindAdminUi() {
-    injectStyle();
-
-    const endEl = document.getElementById("atour-end");
-    if (endEl && !document.getElementById("adminCrownInline")) {
-      const lbl = document.createElement("label");
-      lbl.id = "adminCrownInline";
-      lbl.innerHTML = `<input type="checkbox" id="adminCrownCheckbox"><span>👑 Toj turniri</span>`;
-      endEl.insertAdjacentElement("afterend", lbl);
-
-      const tcInput = document.createElement("input");
-      tcInput.type = "text";
-      tcInput.id = "adminCrownTimeInput";
-      tcInput.placeholder = "Vaqt (mas: 10+5)";
-      const saved = readCrown();
-      if (saved.timeControl) tcInput.value = saved.timeControl;
-      lbl.insertAdjacentElement("afterend", tcInput);
-    }
-
-    const cbs = Array.from(document.querySelectorAll('input[type="checkbox"]')).filter(
-      (c) => c.id !== "adminCrownCheckbox"
-    );
-
-    if (cbs.length > 0) {
-      const box = findPlayersBox(cbs);
-      if (box && !box.querySelector(".admin-players-toggle")) {
-        Array.from(document.querySelectorAll(".admin-players-toggle")).forEach((oldBtn) => {
-          if (!box.contains(oldBtn)) {
-            if (oldBtn.parentElement) oldBtn.parentElement.classList.remove("admin-players-collapsed");
-            oldBtn.remove();
-          }
-        });
-
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "admin-players-toggle";
-
-        const refreshLabel = () => {
-          const cnt = cbs.filter((c) => c.checked).length;
-          btn.innerHTML = `<span>${cnt ? `${cnt} ta o‘yinchi tanlandi` : "O‘yinchilarni tanlash"}</span><span>⌄</span>`;
-        };
-
-        refreshLabel();
-        box.classList.add("admin-players-collapsed");
-
-        btn.addEventListener("click", (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          const isCollapsed = box.classList.toggle("admin-players-collapsed");
-          const arrow = btn.querySelector("span:last-child");
-          if (arrow) arrow.textContent = isCollapsed ? "⌄" : "⌃";
-        });
-
-        box.addEventListener("change", refreshLabel);
-        box.prepend(btn);
-      }
-    }
-
-    const addBtn = Array.from(document.querySelectorAll("button")).find((b) =>
-      /turnir\s*qo/i.test((b.textContent || "").trim())
-    );
-    if (addBtn && addBtn.dataset.synergyAllBound !== "1") {
-      addBtn.dataset.synergyAllBound = "1";
-      addBtn.addEventListener("click", () => {
-        try {
-          const chk = document.getElementById("adminCrownCheckbox");
-          if (!chk || !chk.checked) return;
-
-          const tcInput = document.getElementById("adminCrownTimeInput");
-          const cur = readCrown();
-          const first = getFirstPlacePlayer();
-          const nextTc = (tcInput && String(tcInput.value || "").trim()) || cur.timeControl || getActiveTimeControl();
-          const { startTime, endTime } = extractStartAndEndTimes();
-          const checkedChallengers = collectCheckedChallengers();
-          const tojdorNick = (first && first.name) || cur.champion || "";
-
-          writeCrownTourMeta({
-            active: true,
-            title: getTourTitle(),
-            timeControl: nextTc,
-            startTime,
-            endTime,
-            tojdor: tojdorNick,
-            challengers: checkedChallengers,
-            updatedAt: Date.now()
-          });
-
-          writeCrown({
-            champion: first && first.cleanName ? first.cleanName : cur.champion,
-            timeControl: nextTc
-          });
-
-          lastBannerHtml = "";
-          setTimeout(() => {
-            const afterFirst = getFirstPlacePlayer();
-            const latest = readCrown();
-            const latestMeta = readCrownTourMeta() || {};
-            const latestChallengers = collectCheckedChallengers();
-
-            if (afterFirst && afterFirst.cleanName) {
-              writeCrown({
-                champion: afterFirst.cleanName,
-                timeControl: nextTc || latest.timeControl
-              });
-            }
-
-            writeCrownTourMeta({
-              ...latestMeta,
-              tojdor: (afterFirst && afterFirst.name) || latestMeta.tojdor || "",
-              challengers: latestChallengers.length ? latestChallengers : latestMeta.challengers || []
-            });
-
-            chk.checked = false;
-            lastBannerHtml = "";
-            scheduleSync();
-          }, 250);
-        } catch (_) {}
-      });
-    }
-
-    const saveBtn = Array.from(document.querySelectorAll("button")).find((b) =>
-      /vaqtini\s*saqlash|tugash\s*vaqt/i.test((b.textContent || "").trim())
-    );
-    if (saveBtn && saveBtn.dataset.synergySaveBound !== "1") {
-      saveBtn.dataset.synergySaveBound = "1";
-      saveBtn.addEventListener("click", handleSaveTimeTriggered);
-    }
+  function requestPass() {
+    requestAnimationFrame(runPass);
   }
 
   document.addEventListener("click", (e) => {
-    const btn = e.target && e.target.closest && e.target.closest("button");
-    if (btn && /vaqtini\s*saqlash|tugash\s*vaqt/i.test((btn.textContent || "").trim())) {
-      handleSaveTimeTriggered();
-    }
     if (e.target && e.target.closest && e.target.closest("a, button")) {
-      setTimeout(() => {
-        bindAdminUi();
-        scheduleSync();
-      }, 120);
+      setTimeout(requestPass, 80);
+      setTimeout(requestPass, 350);
     }
   });
 
   window.addEventListener("hashchange", () => {
-    lastBannerHtml = "";
-    lastProfileHtml = "";
-    setTimeout(() => {
-      bindAdminUi();
-      scheduleSync();
-    }, 100);
+    lastBannerMarkup = "";
+    setTimeout(requestPass, 80);
+    setTimeout(requestPass, 350);
   });
 
-  function boot() {
-    bindAdminUi();
-    pullFromCloudOnce();
-    syncAllNow();
-  }
-
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", boot);
+    document.addEventListener("DOMContentLoaded", () => {
+      runPass();
+      setTimeout(runPass, 400);
+    });
   } else {
-    boot();
+    runPass();
+    setTimeout(runPass, 400);
   }
 })();
 </script>
