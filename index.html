@@ -2019,7 +2019,7 @@ function updatePresenceCountsFromState(stateObj) {
   const CURRENT_CHAMP_KEY = "synergyCurrentChampion_v1";
   const PENDING_CHAMP_KEY = "synergyPendingChampion_v1";
   const CROWN_TOUR_META_KEY = "synergyCrownTournamentMeta_v1";
-  const STYLE_ID = "synergyZeroFlickerCrownStyle";
+  const STYLE_ID = "synergyInstantLockStyle";
   const BANNER_ID = "synergyCrownPromoBanner";
   const SUPABASE_TABLE = "tournament_champion_state";
 
@@ -2027,9 +2027,8 @@ function updatePresenceCountsFromState(stateObj) {
   const CUSTOM_BG_URL = "";
 
   const mem = {};
-  let isApplying = false;
-  let rafScheduled = false;
-  let tableWatcher = null;
+  let isLocking = false;
+  let globalObserver = null;
   let cloudPullStarted = false;
   let lastBannerHtml = "";
   let lastProfileHtml = "";
@@ -2218,7 +2217,7 @@ function updatePresenceCountsFromState(stateObj) {
       if (data.champion_history && typeof data.champion_history === "object") {
         setVal(CHAMP_HISTORY_KEY, JSON.stringify(data.champion_history));
       }
-      scheduleNow();
+      runInstantLock();
     } catch (_) {}
   }
 
@@ -2333,6 +2332,7 @@ function updatePresenceCountsFromState(stateObj) {
         opacity: 1 !important;
         visibility: visible !important;
         transition: none !important;
+        animation: none !important;
         pointer-events: none;
         user-select: none;
       }
@@ -2346,6 +2346,7 @@ function updatePresenceCountsFromState(stateObj) {
         opacity: 1 !important;
         visibility: visible !important;
         transition: none !important;
+        animation: none !important;
         pointer-events: none;
         user-select: none;
       }
@@ -2366,6 +2367,7 @@ function updatePresenceCountsFromState(stateObj) {
         opacity: 1 !important;
         visibility: visible !important;
         transition: none !important;
+        animation: none !important;
       }
       #${BANNER_ID}.synergy-banner-hidden {
         display: none !important;
@@ -2663,7 +2665,7 @@ function updatePresenceCountsFromState(stateObj) {
       } else {
         writePendingChamp({ tcCode: activeTc, at: Date.now() });
       }
-      scheduleNow();
+      runInstantLock();
     } catch (_) {}
   }
 
@@ -2733,7 +2735,7 @@ function updatePresenceCountsFromState(stateObj) {
     let banner = document.getElementById(BANNER_ID);
 
     if (!active || !onHome || !mount) {
-      if (banner) {
+      if (banner && !banner.classList.contains("synergy-banner-hidden")) {
         banner.classList.remove("synergy-banner-visible");
         banner.classList.add("synergy-banner-hidden");
       }
@@ -2748,8 +2750,10 @@ function updatePresenceCountsFromState(stateObj) {
       mount.prepend(banner);
     }
 
-    banner.classList.remove("synergy-banner-hidden");
-    banner.classList.add("synergy-banner-visible");
+    if (!banner.classList.contains("synergy-banner-visible")) {
+      banner.classList.remove("synergy-banner-hidden");
+      banner.classList.add("synergy-banner-visible");
+    }
 
     const tableNames = standings.map((s) => s.name);
     const tourName = (meta && meta.title) || "Toj Turniri";
@@ -2928,8 +2932,8 @@ function updatePresenceCountsFromState(stateObj) {
     const addBtn = Array.from(document.querySelectorAll("button")).find((b) =>
       /turnir\s*qo/i.test((b.textContent || "").trim())
     );
-    if (addBtn && addBtn.dataset.synergyZeroFlickerAdd !== "1") {
-      addBtn.dataset.synergyZeroFlickerAdd = "1";
+    if (addBtn && addBtn.dataset.synergyInstantAdd !== "1") {
+      addBtn.dataset.synergyInstantAdd = "1";
       addBtn.addEventListener("click", () => {
         try {
           const chk = document.getElementById("adminCrownCheckbox");
@@ -2959,30 +2963,9 @@ function updatePresenceCountsFromState(stateObj) {
             timeControl: nextTc
           });
 
+          chk.checked = false;
           lastBannerHtml = "";
-          setTimeout(() => {
-            const afterFirst = getFirstPlacePlayer();
-            const latest = readCrown();
-            const latestMeta = readCrownTourMeta() || {};
-            const latestChallengers = collectCheckedChallengers();
-
-            if (afterFirst && afterFirst.cleanName) {
-              writeCrown({
-                champion: afterFirst.cleanName,
-                timeControl: nextTc || latest.timeControl
-              });
-            }
-
-            writeCrownTourMeta({
-              ...latestMeta,
-              tojdor: (afterFirst && afterFirst.name) || latestMeta.tojdor || "",
-              challengers: latestChallengers.length ? latestChallengers : latestMeta.challengers || []
-            });
-
-            chk.checked = false;
-            lastBannerHtml = "";
-            scheduleNow();
-          }, 250);
+          runInstantLock();
         } catch (_) {}
       });
     }
@@ -2990,33 +2973,15 @@ function updatePresenceCountsFromState(stateObj) {
     const saveBtn = Array.from(document.querySelectorAll("button")).find((b) =>
       /vaqtini\s*saqlash|tugash\s*vaqt/i.test((b.textContent || "").trim())
     );
-    if (saveBtn && saveBtn.dataset.synergyZeroFlickerSave !== "1") {
-      saveBtn.dataset.synergyZeroFlickerSave = "1";
+    if (saveBtn && saveBtn.dataset.synergyInstantSave !== "1") {
+      saveBtn.dataset.synergyInstantSave = "1";
       saveBtn.addEventListener("click", handleSaveTimeTriggered);
     }
   }
 
-  function observeTables() {
-    const tables = Array.from(document.querySelectorAll("table")).filter(
-      (t) => !t.closest(`#${BANNER_ID}`)
-    );
-    if (!tables.length) return;
-    if (!tableWatcher) {
-      tableWatcher = new MutationObserver(() => {
-        if (!isApplying) scheduleNow();
-      });
-    }
-    tables.forEach((t) => {
-      if (t.dataset.synergyWatched !== "1") {
-        t.dataset.synergyWatched = "1";
-        tableWatcher.observe(t, { childList: true, subtree: true });
-      }
-    });
-  }
-
-  function applyZeroFlickerPass() {
-    if (isApplying) return;
-    isApplying = true;
+  function runInstantLock() {
+    if (isLocking) return;
+    isLocking = true;
     try {
       injectStyles();
       bindAdminControls();
@@ -3047,25 +3012,36 @@ function updatePresenceCountsFromState(stateObj) {
       lockTableBadges(crown, champOwner, hist);
       lockHomeBanner(standings, crown);
       lockProfileHistory(hist);
-      observeTables();
     } catch (_) {
     } finally {
-      isApplying = false;
+      isLocking = false;
     }
   }
 
-  function scheduleNow() {
-    if (rafScheduled) return;
-    rafScheduled = true;
-    requestAnimationFrame(() => {
-      rafScheduled = false;
-      applyZeroFlickerPass();
+  function attachInstantObserver() {
+    if (globalObserver || !document.body) return;
+    globalObserver = new MutationObserver(() => {
+      if (!isLocking) {
+        runInstantLock();
+      }
+    });
+    globalObserver.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["class", "style"]
     });
   }
 
+  window.addEventListener("hashchange", () => {
+    lastBannerHtml = "";
+    lastProfileHtml = "";
+    runInstantLock();
+  });
+
   pullFromCloudOnce();
-  applyZeroFlickerPass();
-  setInterval(scheduleNow, 250);
+  runInstantLock();
+  attachInstantObserver();
 })();
 </script>
 </body></html>
