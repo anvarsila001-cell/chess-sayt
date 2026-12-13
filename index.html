@@ -156,9 +156,53 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:11px 10px
 .abtn{background:var(--input-bg);border:1px solid var(--gold);color:var(--gold);padding:8px 14px;font:700 12px "Chakra Petch",sans-serif;cursor:pointer;letter-spacing:1px}.abtn.red{border-color:#a33;color:#ff7b6b}
 select,input[type=datetime-local]{background:var(--input-bg);border:1px solid var(--line);color:var(--text);padding:9px;font:14px "Chakra Petch",sans-serif;width:auto;color-scheme:dark}
 nav a.adm{font-size:11px;color:var(--mute);margin-top:14px;padding:8px 14px}nav a.adm.on{color:var(--gold)}
+  .player-online-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  margin-top: 4px;
+}
+
+.player-online-badge .status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--mute);
+}
+
+.player-online-badge.online {
+  color: #4ade80;
+  background: rgba(34, 197, 94, 0.14);
+}
+
+.player-online-badge.online .status-dot {
+  background: #22c55e;
+  box-shadow: 0 0 8px rgba(34, 197, 94, 0.8);
+}
+
+.player-online-badge.offline {
+  color: var(--mute);
+  background: rgba(156, 163, 175, 0.12);
+}
 </style></head><body>
 <aside><div class="logo"><div class="lg">♞</div><div class="lt"><b>AAA</b><small>CHESSLEAGUE</small></div></div><nav><a href="#home" id="n-home"><span class="ic">⌂</span>Bosh sahifa</a><a href="#standings" id="n-standings"><span class="ic">🏆</span>Turnir jadvali</a><a href="#join" id="n-join"><span class="ic">✚</span>Qatnashish</a><a href="#players" id="n-players"><span class="ic">♟</span>O‘yinchilar</a><a href="#admin" class="adm" id="n-admin"><span class="ic">⚙</span>Admin</a></nav>
 <div style="margin-top:16px;padding:0 6px"><button type="button" class="abtn" id="theme-tog" style="width:100%">☀ Yorug‘ rejim</button></div>
+<!-- Umumiy Online foydalanuvchilar soni -->
+<div id="online-count-box" class="online-counter-widget">
+  <span class="status-dot online-dot"></span>
+  <span>Online:</span>
+  <strong id="online-count">0</strong>
+</div>
+
+<!-- Joriy foydalanuvchi (masalan, synergy) profili ostidagi holat belgisi -->
+<div id="profile-status" class="player-online-badge offline" data-online-badge>
+  <span class="status-dot"></span>
+  <span id="profile-status-text" class="badge-text">Offline</span>
+</div>
 </aside>
 <main id="app"></main>
 <script>
@@ -342,7 +386,7 @@ function home(){
   const S=sorted(),sd=p=>S.findIndex(x=>x.u===p.u)+1,[a,b]=T[sel],o=odds(rate(a),rate(b)),L=mode==="blitz"?"BLITZ":"RAPID";
   const mm=matchOf(mkey(a,b)),tc=mm?.time_control||"10+0";
   const port=p=>`<a href="${prof(p)}" class="port" style="${p.avatar?`background-image:url('${esc(p.avatar)}')`:""}">${p.avatar?"":esc(p.name[0].toUpperCase())}</a>`;
-  const plate=p=>`<div class="plate"><i class="seed">${sd(p)}</i><div><div class="pn">${esc(p.name)}</div><div class="ps">${flag(p.country)} ${L} ${rate(p)||"—"}</div></div></div>`;
+  const plate=p=>`<div class="plate" data-user-id="${esc(p.id||"")}" data-username="${esc(p.u||"")}"><i class="seed">${sd(p)}</i><div><div class="pn">${esc(p.name)} <span class="player-online-badge offline" data-online-badge><span class="status-dot"></span><span class="badge-text">Offline</span></span></div><div class="ps">${flag(p.country)} ${L} ${rate(p)||"—"}</div></div></div>`;
   const mini=p=>`<span class="mav" style="${p.avatar?`background-image:url('${esc(p.avatar)}')`:""}">${p.avatar?"":esc(p.name[0].toUpperCase())}</span>`;
   const mp=(p,r)=>`<div class="mp ${r?"r":""}">${mini(p)}<div><b>${esc(p.name)}</b><span>${flag(p.country)} #${sd(p)}</span></div></div>`;
   return`${banner?`<div class="banner"><i class="bi">♛</i><div><small>SETKA TAYYOR</small><h4>Play-off juftliklari</h4></div><p>${T.length} juftlik reyting bo‘yicha tuzildi</p><a class="bt" href="#standings">TURNIR JADVALI ›</a><button data-close aria-label="Yopish">×</button></div>`:""}
