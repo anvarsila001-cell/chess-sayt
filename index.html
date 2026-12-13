@@ -907,12 +907,7 @@ setInterval(async()=>{
     await loadMatches();render();
   }
 },3000);
- <!-- 1. HTML QISMI (</script> dan KEYIN, </body> dan OLDIN) -->
-<div id="aaa-live-bar" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 14px;margin:10px;border-radius:10px;background:rgba(20,18,14,0.92);border:1px solid rgba(212,175,55,0.35);color:#f3e7c3;font-size:13px;">
-  <div id="aaa-my-status">⏳ Holat aniqlanmoqda...</div>
-  <div id="aaa-online-counter" style="font-weight:600;color:#ffd54f;">🟢 Online: 0 ta</div>
-</div>
-
+ 
 <div id="aaa-challenge-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.72);z-index:9999;align-items:center;justify-content:center;padding:16px;">
   <div style="max-width:380px;width:100%;background:#15120d;border:1px solid #d4af37;border-radius:14px;padding:20px;color:#fff;">
     <div style="font-size:17px;font-weight:700;color:#ffd54f;margin-bottom:8px;">⚔️ O‘yin taklifi!</div>
@@ -992,19 +987,18 @@ setInterval(async()=>{
       .replace(/"/g, "&quot;");
   }
 
- function renderStatusBar() {
+function renderStatusBar() {
   const myEl = document.getElementById("aaa-my-status");
   const cntEl = document.getElementById("aaa-online-counter");
   const onlineCount = allPlayers.filter(isOnline).length;
 
-  if (cntEl) cntEl.textContent = "🟢 " + onlineCount;
+  if (cntEl) cntEl.textContent = "Onlinelar " + onlineCount + "..";
   if (myEl) {
     myEl.innerHTML = currentUser
-      ? '<strong style="color:#4ade80;">🟢 ' + escapeHtml(currentUser) + "</strong>"
-      : '<span style="color:#facc15;">⚪ Mehmon</span>';
+      ? '<strong style="color:#4ade80;">🟢 ' + escapeHtml(currentUser) + "..</strong>"
+      : '<span style="color:#facc15;">⚪ Mehmon..</span>';
   }
 }
-
   async function sendHeartbeat() {
     currentUser = detectCurrentUser() || currentUser;
     const sb = getSb();
