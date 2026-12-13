@@ -1107,6 +1107,13 @@ function updatePresenceCountsFromState(stateObj) {
 }
 
 (function initLivePresenceCounter() {
+  window.onlinePlayersSet = window.onlinePlayersSet || new Set();
+
+  function normalizeName(val) {
+    if (!val) return "";
+    return String(val).trim().toLowerCase();
+  }
+
   function resolveCurrentPlayer() {
     try {
       const puser = localStorage.getItem("puser");
@@ -1135,6 +1142,132 @@ function updatePresenceCountsFromState(stateObj) {
     return null;
   }
 
+  function ensureOnlineStyles() {
+    if (document.getElementById("plate-online-style")) return;
+    const style = document.createElement("style");
+    style.id = "plate-online-style";
+    style.textContent = `
+      .plate.is-online-player {
+        border-color: rgba(34, 197, 94, 0.55) !important;
+      }
+      .plate-online-subbadge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        margin-top: 6px;
+        padding: 2px 9px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.4px;
+        color: #22c55e;
+        background: rgba(34, 197, 94, 0.14);
+        border: 1px solid rgba(34, 197, 94, 0.4);
+      }
+      .plate-online-subbadge::before {
+        content: "";
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #22c55e;
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  function updateStatusBarDOM(onlineCount, guestCount) {
+    const targetText = `Onlinelar: ${onlineCount} | Mehmonlar: ${guestCount}`;
+    const allEls = [...document.querySelectorAll("span, div, p, a, button, li")];
+    for (const el of allEls) {
+      if (el.children.length === 0 && /Onlinelar:\s*\d+\s*\|\s*Mehmonlar:\s*\d+/i.test(el.textContent || "")) {
+        el.textContent = targetText;
+      }
+    }
+  }
+
+  function syncPlateStatuses(onlineSet) {
+    ensureOnlineStyles();
+    const plates = document.querySelectorAll(".plate");
+
+    plates.forEach((plate) => {
+      const uAttr = normalizeName(
+        plate.dataset.username || plate.dataset.player || plate.dataset.user || ""
+      );
+      const isOnline = !!(uAttr && onlineSet.has(uAttr));
+
+      plate.classList.toggle("is-online-player", isOnline);
+
+      // Kartochka ichidagi OFFLINE / ONLINE matnini yangilash
+      const textNodes = [...plate.querySelectorAll("*")].filter(
+        (n) => n.children.length === 0 && /^(OFFLINE|ONLINE)$/i.test((n.textContent || "").trim())
+      );
+      textNodes.forEach((n) => {
+        n.textContent = isOnline ? "ONLINE" : "OFFLINE";
+        n.style.color = isOnline ? "#22c55e" : "";
+      });
+
+      // Profil ostida qo'shimcha Online ko'rsatkichi
+      let subBadge = plate.querySelector(".plate-online-subbadge");
+      if (isOnline) {
+        if (!subBadge) {
+          subBadge = document.createElement("div");
+          subBadge.className = "plate-online-subbadge";
+          subBadge.textContent = "Online";
+          plate.appendChild(subBadge);
+        }
+      } else if (subBadge) {
+        subBadge.remove();
+      }
+    });
+  }
+
+  function applyPresenceState(stateObj) {
+    const metas = Object.values(stateObj || {}).flat();
+    const users = new Set();
+    let guests = 0;
+
+    for (const m of metas) {
+      const uname = m && (m.username || m.u) ? normalizeName(m.username || m.u) : "";
+      const uid = m && (m.user_id || m.id) ? String(m.user_id || m.id).trim() : "";
+
+      if (uname || uid) {
+        users.add(uname || uid);
+      } else {
+        guests += 1;
+      }
+    }
+
+    const me = normalizeName(resolveCurrentPlayer());
+    if (me) {
+      users.add(me);
+    }
+
+    window.onlinePlayersSet = users;
+    window.onlineUsersCount = users.size;
+    window.onlinePresenceCount = users.size;
+    window.onlineGuestsCount = guests;
+
+    if (typeof updatePresenceCountsFromState === "function") {
+      try {
+        const u = window.onlineUsersCount;
+        const g = window.onlineGuestsCount;
+        updatePresenceCountsFromState(stateObj);
+        window.onlineUsersCount = u;
+        window.onlinePresenceCount = u;
+        window.onlineGuestsCount = g;
+      } catch (_) {}
+    }
+
+    if (typeof renderStatusBar === "function") {
+      try {
+        renderStatusBar();
+      } catch (_) {}
+    }
+
+    updateStatusBarDOM(users.size, guests);
+    syncPlateStatuses(users);
+  }
+
   let started = false;
 
   function startWhenReady() {
@@ -1148,7 +1281,7 @@ function updatePresenceCountsFromState(stateObj) {
 
     async function syncMyPresence() {
       const player = resolveCurrentPlayer();
-      const keyVal = player ? "user:" + player.toLowerCase() : "guest";
+      const keyVal = player ? "user:" + normalizeName(player) : "guest";
       if (keyVal === lastTrackedUser) return;
       lastTrackedUser = keyVal;
 
@@ -1157,15 +1290,11 @@ function updatePresenceCountsFromState(stateObj) {
           ? { username: player, online_at: new Date().toISOString() }
           : { guest: true, online_at: new Date().toISOString() }
       );
-      if (typeof updatePresenceCountsFromState === "function") {
-        updatePresenceCountsFromState(ch.presenceState());
-      }
+      applyPresenceState(ch.presenceState());
     }
 
     ch.on("presence", { event: "sync" }, () => {
-      if (typeof updatePresenceCountsFromState === "function") {
-        updatePresenceCountsFromState(ch.presenceState());
-      }
+      applyPresenceState(ch.presenceState());
     });
 
     ch.subscribe(async (status) => {
@@ -1174,6 +1303,13 @@ function updatePresenceCountsFromState(stateObj) {
         setInterval(syncMyPresence, 2000);
       }
     });
+
+    const observer = new MutationObserver(() => {
+      const u = window.onlinePlayersSet || new Set();
+      syncPlateStatuses(u);
+      updateStatusBarDOM(window.onlineUsersCount || u.size, window.onlineGuestsCount || 0);
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
   }
 
   startWhenReady();
