@@ -1055,13 +1055,24 @@ setInterval(async()=>{
 function renderStatusBar() {
   const myEl = document.getElementById("aaa-my-status");
   const cntEl = document.getElementById("aaa-online-counter");
-  const onlineCount = allPlayers.filter(isOnline).length;
 
-  if (cntEl) cntEl.textContent = "Onlinelar " + onlineCount + "..";
+  const presenceCount =
+    typeof window.onlinePresenceCount === "number"
+      ? window.onlinePresenceCount
+      : null;
+
+  const fallbackCount =
+    typeof allPlayers !== "undefined" && Array.isArray(allPlayers) && typeof isOnline === "function"
+      ? allPlayers.filter(isOnline).length
+      : 0;
+
+  const onlineCount = presenceCount !== null ? presenceCount : fallbackCount;
+
+  if (cntEl) cntEl.textContent = "Onlinelar: " + onlineCount;
   if (myEl) {
     myEl.innerHTML = currentUser
-      ? '<strong style="color:#4ade80;">🟢 ' + escapeHtml(currentUser) + "..</strong>"
-      : '<span style="color:#facc15;">⚪ Mehmon..</span>';
+      ? '<strong style="color:#4ade80;">● ' + escapeHtml(currentUser) + '</strong>'
+      : '<span style="color:#facc15;">● Mehmon</span>';
   }
 }
   async function sendHeartbeat() {
