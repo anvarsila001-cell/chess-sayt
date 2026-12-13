@@ -2018,7 +2018,10 @@ function updatePresenceCountsFromState(stateObj) {
   const CHAMP_HISTORY_KEY = "synergyChampionHistory_v1";
   const PENDING_CHAMP_KEY = "synergyPendingChampion_v1";
   const STYLE_ID = "synergyChampionAndClassicStyle";
+  const SUPABASE_TABLE = "tournament_champion_state";
   const mem = {};
+  let isSyncing = false;
+  let cloudLoadedOnce = false;
 
   function getStore(k) {
     try {
@@ -2033,6 +2036,63 @@ function updatePresenceCountsFromState(stateObj) {
       window.localStorage.setItem(k, v);
     } catch (_) {}
     mem[k] = v;
+  }
+
+  function getSupabaseClient() {
+    try {
+      if (window.supabase && typeof window.supabase.from === "function") {
+        return window.supabase;
+      }
+      if (window.sb && typeof window.sb.from === "function") {
+        return window.sb;
+      }
+      if (window._supabase && typeof window._supabase.from === "function") {
+        return window._supabase;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  async function pullFromCloud() {
+    if (cloudLoadedOnce) return;
+    cloudLoadedOnce = true;
+    const sb = getSupabaseClient();
+    if (!sb) return;
+    try {
+      const { data, error } = await sb
+        .from(SUPABASE_TABLE)
+        .select("classic_crown, champion_history")
+        .eq("id", "global")
+        .maybeSingle();
+
+      if (error || !data) return;
+
+      if (data.classic_crown && typeof data.classic_crown === "object") {
+        setStore(CROWN_KEY, JSON.stringify(data.classic_crown));
+      }
+      if (data.champion_history && typeof data.champion_history === "object") {
+        setStore(CHAMP_HISTORY_KEY, JSON.stringify(data.champion_history));
+      }
+      syncCrownAndChampionBadges();
+    } catch (_) {}
+  }
+
+  async function pushToCloud() {
+    const sb = getSupabaseClient();
+    if (!sb) return;
+    try {
+      const crown = readCrown();
+      const hist = readChampHistory();
+      await sb.from(SUPABASE_TABLE).upsert(
+        {
+          id: "global",
+          classic_crown: crown,
+          champion_history: hist,
+          updated_at: new Date().toISOString()
+        },
+        { onConflict: "id" }
+      );
+    } catch (_) {}
   }
 
   function addStyle() {
@@ -2119,6 +2179,7 @@ function updatePresenceCountsFromState(stateObj) {
           font-weight: 700;
           line-height: 1.2;
           vertical-align: middle;
+          pointer-events: none;
         }
         #synergyProfileChampHistory {
           margin-top: 16px;
@@ -2155,7 +2216,7 @@ function updatePresenceCountsFromState(stateObj) {
   function cleanName(txt) {
     return String(txt || "")
       .replace(/👑|🏆/g, "")
-      .replace(/\bchempion\b/gi, "")
+      .replace(/\bchampion\b|\bchempion\b/gi, "")
       .replace(/\s*\([^)]*\)\s*$/g, "")
       .replace(/\s+/g, " ")
       .trim()
@@ -2204,6 +2265,7 @@ function updatePresenceCountsFromState(stateObj) {
         timeControl: data.timeControl || ""
       })
     );
+    pushToCloud();
   }
 
   function readChampHistory() {
@@ -2217,6 +2279,7 @@ function updatePresenceCountsFromState(stateObj) {
 
   function writeChampHistory(hist) {
     setStore(CHAMP_HISTORY_KEY, JSON.stringify(hist || {}));
+    pushToCloud();
   }
 
   function readPendingChamp() {
@@ -2297,7 +2360,7 @@ function updatePresenceCountsFromState(stateObj) {
     const entry = {
       tcCode: code,
       tcLabel: formatTcLabel(code),
-      title: "Chempion",
+      title: "Champion",
       points: pointsText || "",
       date: nowLabel
     };
@@ -2307,7 +2370,6 @@ function updatePresenceCountsFromState(stateObj) {
     hist[cleanPlayer] = filtered.slice(0, 30);
     writeChampHistory(hist);
 
-    // Chempionga keyingi turnir tashkil qilinguncha toj (👑) ham berib turamiz
     const tcInput = document.getElementById("adminCrownTimeInput");
     const customTc = tcInput && String(tcInput.value || "").trim() ? String(tcInput.value).trim() : code;
     writeCrown({
@@ -2348,7 +2410,7 @@ function updatePresenceCountsFromState(stateObj) {
             (r) => `
           <div class="synergy-champ-item">
             <div>
-              <strong>🏆 ${r.title || "Chempion"}</strong> — <span>${r.tcLabel || formatTcLabel(r.tcCode)}</span>
+              <strong>🏆 ${r.title || "Champion"}</strong> — <span>${r.tcLabel || formatTcLabel(r.tcCode)}</span>
               ${r.points ? `<span style="opacity:.75;"> · Achko: ${r.points}</span>` : ""}
             </div>
             <div style="opacity:.8; font-size:12px;">${r.date || ""}</div>
@@ -2365,6 +2427,8 @@ function updatePresenceCountsFromState(stateObj) {
   }
 
   function syncCrownAndChampionBadges() {
+    if (isSyncing) return;
+    isSyncing = true;
     try {
       const first = getFirstPlacePlayer();
       const pending = readPendingChamp();
@@ -2401,7 +2465,7 @@ function updatePresenceCountsFromState(stateObj) {
           const tag = document.createElement("span");
           tag.className = "synergy-champ-tag";
           const tcs = [...new Set(hist[pName].map((x) => x.tcCode).filter(Boolean))].join(", ");
-          tag.textContent = "🏆 Chempion";
+          tag.textContent = "🏆 Champion";
           tag.title = tcs ? `Chempionlik tarixi: ${tcs}` : "Chempion unvoniga ega";
           target.insertAdjacentElement("afterend", tag);
         } else if (!hasHistory && existingTag) {
@@ -2437,7 +2501,10 @@ function updatePresenceCountsFromState(stateObj) {
       }
 
       renderProfileChampionHistory();
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      isSyncing = false;
+    }
   }
 
   function findPlayersBox(cbs) {
@@ -2469,7 +2536,7 @@ function updatePresenceCountsFromState(stateObj) {
       } else {
         writePendingChamp({ tcCode: activeTc, at: Date.now() });
       }
-      setTimeout(syncCrownAndChampionBadges, 200);
+      syncCrownAndChampionBadges();
     } catch (_) {}
   }
 
@@ -2487,7 +2554,6 @@ function updatePresenceCountsFromState(stateObj) {
           const first = getFirstPlacePlayer();
           const cur = readCrown();
 
-          // Yangi turnir tashkil qilinganda toj yangi 1-o'rindagi g'olibga o'tadi
           if (chk && chk.checked) {
             writeCrown({
               champion: first && first.name ? first.name : "",
@@ -2511,7 +2577,7 @@ function updatePresenceCountsFromState(stateObj) {
             }
             if (chk) chk.checked = false;
             syncCrownAndChampionBadges();
-          }, 400);
+          }, 150);
         } catch (_) {}
       });
     }
@@ -2527,8 +2593,10 @@ function updatePresenceCountsFromState(stateObj) {
   }
 
   function tick() {
+    if (isSyncing) return;
     try {
       addStyle();
+      pullFromCloud();
 
       const endEl = document.getElementById("atour-end");
       if (endEl && !document.getElementById("adminCrownInline")) {
@@ -2590,20 +2658,33 @@ function updatePresenceCountsFromState(stateObj) {
     } catch (_) {}
   }
 
+  const observer = new MutationObserver(() => {
+    if (isSyncing) return;
+    syncCrownAndChampionBadges();
+  });
+
+  if (document.body) {
+    observer.observe(document.body, { childList: true, subtree: true });
+  } else {
+    document.addEventListener("DOMContentLoaded", () => {
+      if (document.body) observer.observe(document.body, { childList: true, subtree: true });
+    });
+  }
+
   document.addEventListener("click", (e) => {
     const btn = e.target && e.target.closest && e.target.closest("button");
     if (btn && /vaqtini\s*saqlash|tugash\s*vaqt/i.test((btn.textContent || "").trim())) {
       handleSaveTimeTriggered();
     }
     if (e.target && e.target.closest && e.target.closest("a, button")) {
-      setTimeout(syncCrownAndChampionBadges, 60);
+      syncCrownAndChampionBadges();
     }
   });
 
-  window.addEventListener("hashchange", () => setTimeout(tick, 80));
+  window.addEventListener("hashchange", () => tick());
 
   tick();
-  setInterval(tick, 800);
+  setInterval(tick, 120);
 })();
 </script>
 </body></html>
