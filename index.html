@@ -2248,9 +2248,10 @@ function updatePresenceCountsFromState(stateObj) {
     return "10+0";
   }
 
+  // Faqat <td> katakchalari bor (sarlavha <th> bo'lmagan) o'yinchi qatorlarini qaytaradi
   function getTablePlayerRows() {
-    return Array.from(document.querySelectorAll("table tbody tr, table tr")).filter(
-      (tr) => tr.querySelectorAll("td").length >= 2
+    return Array.from(document.querySelectorAll("table tr")).filter(
+      (tr) => tr.querySelectorAll("td").length >= 2 && tr.querySelectorAll("th").length === 0
     );
   }
 
@@ -2358,8 +2359,6 @@ function updatePresenceCountsFromState(stateObj) {
       const first = getFirstPlacePlayer();
       const pending = readPendingChamp();
 
-      // Agar avval "Turnir vaqtini saqlash" bosilgan bo'lsa va endi jadval ko'rinayotgan bo'lsa,
-      // 1-o'rindagi g'olibni Chempion qilib tarixga yozamiz
       if (pending && first && first.name) {
         const tcToRecord = getActiveTimeControl() || pending.tcCode || "10+0";
         const recorded = recordChampionTitle(first.name, tcToRecord, first.points);
@@ -2500,7 +2499,6 @@ function updatePresenceCountsFromState(stateObj) {
             recordChampionTitle(first.name, activeTc, first.points);
             writePendingChamp(null);
           } else {
-            // Jadval hozir ko'rinmayotgan bo'lsa, jadval ochilganda 1-o'rindagi o'yinchiga yozilishi uchun navbatga qo'yamiz
             writePendingChamp({ tcCode: activeTc, at: Date.now() });
           }
           setTimeout(syncCrownAndChampionBadges, 250);
