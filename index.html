@@ -2107,11 +2107,12 @@ function updatePresenceCountsFromState(stateObj) {
     try {
       const d = JSON.parse(getStore(CROWN_KEY) || "{}");
       return {
+        enabled: Boolean(d.enabled),
         champion: typeof d.champion === "string" ? d.champion : "",
         adminTime: typeof d.adminTime === "string" ? d.adminTime : ""
       };
     } catch (_) {
-      return { champion: "", adminTime: "" };
+      return { enabled: false, champion: "", adminTime: "" };
     }
   }
 
@@ -2119,6 +2120,7 @@ function updatePresenceCountsFromState(stateObj) {
     setStore(
       CROWN_KEY,
       JSON.stringify({
+        enabled: Boolean(data.enabled),
         champion: data.champion || "",
         adminTime: data.adminTime || ""
       })
@@ -2126,9 +2128,18 @@ function updatePresenceCountsFromState(stateObj) {
   }
 
   function getAdminWrittenTime() {
-    const el = document.getElementById("atour-end") || document.getElementById("tend");
-    if (!el) return "";
-    return String(el.value || "").trim();
+    const inputs = Array.from(document.querySelectorAll("input"));
+    const customEnd = document.getElementById("atour-end") || document.getElementById("tend");
+    if (customEnd && String(customEnd.value || "").trim()) {
+      return String(customEnd.value).trim();
+    }
+    const dtInputs = inputs.filter((i) =>
+      /datetime|date|time/i.test(String(i.type || "")) && String(i.value || "").trim()
+    );
+    if (dtInputs.length) {
+      return dtInputs.map((i) => String(i.value).trim()).join(" — ");
+    }
+    return customEnd ? String(customEnd.value || "").trim() : "";
   }
 
   function getFirstPlacePlayer() {
@@ -2160,6 +2171,18 @@ function updatePresenceCountsFromState(stateObj) {
     try {
       const crown = readCrown();
       const first = getFirstPlacePlayer();
+
+      // Agar toj turniri yoqilgan bo'lsa va jadval ko'rinayotgan bo'lsa,
+      // 1-o'rindagi g'olibni champion sifatida saqlaymiz
+      if (crown.enabled && first && first.name && crown.champion !== first.name) {
+        writeCrown({
+          enabled: true,
+          champion: first.name,
+          adminTime: crown.adminTime
+        });
+        crown.champion = first.name;
+      }
+
       const champ = cleanName(crown.champion);
 
       Array.from(document.querySelectorAll(".synergy-crown-badge")).forEach((b) => {
@@ -2215,24 +2238,19 @@ function updatePresenceCountsFromState(stateObj) {
         if (!chk || !chk.checked) return;
 
         const writtenTime = getAdminWrittenTime();
+        const first = getFirstPlacePlayer();
         const cur = readCrown();
+
         writeCrown({
-          champion: cur.champion,
+          enabled: true,
+          champion: first && first.name ? first.name : cur.champion,
           adminTime: writtenTime || cur.adminTime
         });
 
         setTimeout(() => {
-          const first = getFirstPlacePlayer();
-          const latest = readCrown();
-          if (first && first.name) {
-            writeCrown({
-              champion: first.name,
-              adminTime: writtenTime || latest.adminTime
-            });
-          }
           chk.checked = false;
           renderClassicCrown();
-        }, 450);
+        }, 300);
       } catch (_) {}
     });
   }
