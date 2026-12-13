@@ -31,8 +31,9 @@ main::before{
 .tie.sel {
   align-self: start;
 }
-  #app .grid {
-  width: 100%;
+#app .grid {
+  width: calc(100% + 24px);
+  margin-right: -24px;
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
 }
 aside::before{
