@@ -1055,14 +1055,13 @@ function renderStatusBar() {
       ? window.onlineGuestsCount
       : (currentUser ? 0 : 1);
 
-  if (cntEl) {
-    cntEl.textContent = "Onlinelar: " + onlineUsersCount + " | Mehmonlar: " + guestsCount;
+  if (myEl) {
+    myEl.textContent = "";
+    myEl.style.display = "none";
   }
 
-  if (myEl) {
-    myEl.innerHTML = currentUser
-      ? '<strong style="color:#4ade80;">● ' + escapeHtml(currentUser) + '</strong>'
-      : '<span style="color:#facc15;">● Mehmon</span>';
+  if (cntEl) {
+    cntEl.textContent = "Onlinelar: " + onlineUsersCount + " | Mehmonlar: " + guestsCount;
   }
 }
   async function sendHeartbeat() {
