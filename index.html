@@ -1109,28 +1109,27 @@ function updatePresenceCountsFromState(stateObj) {
 (function initLivePresenceCounter() {
   window.onlinePlayersSet = window.onlinePlayersSet || new Set();
 
-  function normalizeName(val) {
-    if (!val) return "";
-    return String(val).trim().toLowerCase();
+  function norm(v) {
+    return v ? String(v).trim().toLowerCase() : "";
   }
 
-  function resolveCurrentPlayer() {
+  function getCurrentUser() {
     try {
-      const puser = localStorage.getItem("puser");
-      if (puser && puser.trim()) {
-        const clean = puser.trim();
-        if (clean.startsWith("{")) {
-          const obj = JSON.parse(clean);
-          const name = obj?.username || obj?.u || obj?.name || obj?.user;
-          if (name && String(name).trim()) return String(name).trim();
-        }
-        return clean;
+      const raw = localStorage.getItem("puser");
+      if (!raw || !raw.trim()) return null;
+      const clean = raw.trim();
+      if (clean.startsWith("{")) {
+        const obj = JSON.parse(clean);
+        const u = obj?.username || obj?.u || obj?.name || obj?.user;
+        return u ? String(u).trim() : null;
       }
-    } catch (_) {}
-    return null;
+      return clean;
+    } catch (_) {
+      return null;
+    }
   }
 
-  function findSupabaseClient() {
+  function getClient() {
     if (typeof getSb === "function") {
       const c = getSb();
       if (c && typeof c.channel === "function") return c;
@@ -1139,42 +1138,31 @@ function updatePresenceCountsFromState(stateObj) {
     if (window.supabaseClient && typeof window.supabaseClient.channel === "function") {
       return window.supabaseClient;
     }
-    for (const key of Object.keys(window)) {
-      try {
-        const val = window[key];
-        if (val && typeof val === "object" && typeof val.channel === "function") {
-          return val;
-        }
-      } catch (_) {}
-    }
     return null;
   }
 
-  function ensureOnlineStyles() {
-    if (document.getElementById("plate-online-style")) return;
-    const style = document.createElement("style");
-    style.id = "plate-online-style";
-    style.textContent = `
+  function ensureStyle() {
+    if (document.getElementById("synergy-online-style")) return;
+    const st = document.createElement("style");
+    st.id = "synergy-online-style";
+    st.textContent = `
       .plate.is-online-player {
         border-color: rgba(34, 197, 94, 0.55) !important;
       }
-      .plate-online-subbadge,
-      .profile-online-badge {
+      .synergy-online-badge {
         display: inline-flex;
         align-items: center;
         gap: 6px;
         margin-top: 6px;
-        padding: 3px 10px;
+        padding: 2px 9px;
         border-radius: 999px;
         font-size: 11px;
         font-weight: 700;
-        letter-spacing: 0.4px;
         color: #22c55e;
         background: rgba(34, 197, 94, 0.14);
         border: 1px solid rgba(34, 197, 94, 0.4);
       }
-      .plate-online-subbadge::before,
-      .profile-online-badge::before {
+      .synergy-online-badge::before {
         content: "";
         width: 7px;
         height: 7px;
@@ -1182,115 +1170,81 @@ function updatePresenceCountsFromState(stateObj) {
         background: #22c55e;
       }
     `;
-    document.head.appendChild(style);
+    document.head.appendChild(st);
   }
 
-  function updatePillAndStatus(currentPlayer, onlineCount, guestCount) {
-    const leafEls = [...document.querySelectorAll("span, div, p, a, button, li, strong, b")].filter(
-      (el) => el.children.length === 0
-    );
+  function renderCountsAndBadges(usersSet, guestsCount) {
+    ensureStyle();
+    const currentUser = getCurrentUser();
+    const onlineCount = usersSet.size;
+    const statusLine = `Onlinelar: ${onlineCount} | Mehmonlar: ${guestsCount}`;
 
-    for (const el of leafEls) {
-      const txt = (el.textContent || "").trim();
-
-      if (/^Mehmon$/i.test(txt) && currentPlayer) {
-        el.textContent = currentPlayer;
-      } else if (/^Onlinelar:\s*\d+\s*\|\s*Mehmonlar:\s*\d+$/i.test(txt)) {
-        el.textContent = `Onlinelar: ${onlineCount} | Mehmonlar: ${guestCount}`;
+    // 1. "Onlinelar: ... | Mehmonlar: ..." matnini yangilash
+    const els = document.querySelectorAll("span, div, p, a, button, li");
+    for (let i = 0; i < els.length; i++) {
+      const el = els[i];
+      if (el.children.length === 0) {
+        const t = (el.textContent || "").trim();
+        if (/Onlinelar:\s*\d+\s*\|\s*Mehmonlar:\s*\d+/i.test(t) && t !== statusLine) {
+          el.textContent = statusLine;
+        } else if (currentUser && /^Mehmon$/i.test(t) && el.textContent !== currentUser) {
+          el.textContent = currentUser;
+        }
       }
     }
 
-    // Kapsula ichidagi online sonini (masalan "Mehmon | 0" yonidagi "0" ni) yangilash
-    const containers = [...document.querySelectorAll("div, span, a, button")].filter((box) => {
-      const t = (box.textContent || "").replace(/\s+/g, " ").trim();
-      return (t.includes("|") && /\b\d+\b/.test(t) && box.children.length >= 2 && box.children.length <= 6);
-    });
-
-    for (const box of containers) {
-      const hasMehmonOrUser =
-        (currentPlayer && box.textContent.toLowerCase().includes(currentPlayer.toLowerCase())) ||
-        box.textContent.toLowerCase().includes("mehmon");
-      if (!hasMehmonOrUser) continue;
-
-      const numLeaf = [...box.querySelectorAll("span, div, b, strong")].find(
-        (n) => n.children.length === 0 && /^\d+$/.test((n.textContent || "").trim())
-      );
-      if (numLeaf) {
-        numLeaf.textContent = String(onlineCount);
-      }
-    }
-  }
-
-  function syncPlateAndProfileStatuses(onlineSet) {
-    ensureOnlineStyles();
-    const namesArray = [...onlineSet];
-
-    document.querySelectorAll(".plate").forEach((plate) => {
-      const uAttr = normalizeName(
-        plate.dataset.username || plate.dataset.player || plate.dataset.user || ""
-      );
-      const textLower = (plate.textContent || "").toLowerCase();
-      const isOnline =
-        !!(uAttr && onlineSet.has(uAttr)) ||
-        namesArray.some(
-          (u) =>
-            u &&
-            new RegExp(
-              `(^|[^a-z0-9_])${u.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z0-9_]|$)`
-            ).test(textLower)
-        );
-
+    // 2. .plate kartochkalarda Online ko'rsatish
+    const plates = document.querySelectorAll(".plate");
+    for (let i = 0; i < plates.length; i++) {
+      const plate = plates[i];
+      const u = norm(plate.dataset.username || plate.dataset.player || plate.dataset.user || "");
+      const isOnline = !!(u && usersSet.has(u));
       plate.classList.toggle("is-online-player", isOnline);
 
-      const textNodes = [...plate.querySelectorAll("*")].filter(
-        (n) => n.children.length === 0 && /^(OFFLINE|ONLINE)$/i.test((n.textContent || "").trim())
-      );
-      textNodes.forEach((n) => {
-        n.textContent = isOnline ? "ONLINE" : "OFFLINE";
-        n.style.color = isOnline ? "#22c55e" : "";
-      });
+      const badge = plate.querySelector(".synergy-online-badge");
+      if (isOnline && !badge) {
+        const b = document.createElement("div");
+        b.className = "synergy-online-badge";
+        b.textContent = "Online";
+        plate.appendChild(b);
+      } else if (!isOnline && badge) {
+        badge.remove();
+      }
+    }
 
-      let subBadge = plate.querySelector(".plate-online-subbadge");
-      if (isOnline) {
-        if (!subBadge) {
-          subBadge = document.createElement("div");
-          subBadge.className = "plate-online-subbadge";
-          subBadge.textContent = "Online";
-          plate.appendChild(subBadge);
+    // 3. Profil sahifasida foydalanuvchi nomi ostida Online chiqarish
+    if (currentUser && usersSet.has(norm(currentUser))) {
+      const targetNorm = norm(currentUser);
+      const nameNodes = document.querySelectorAll("h1, h2, h3, div, span");
+      for (let i = 0; i < nameNodes.length; i++) {
+        const node = nameNodes[i];
+        if (node.children.length === 0 && norm(node.textContent) === targetNorm) {
+          if (node.closest(".plate, nav, aside")) continue;
+          const next = node.nextElementSibling;
+          if (!next || !next.classList.contains("synergy-online-badge")) {
+            const b = document.createElement("div");
+            b.className = "synergy-online-badge";
+            b.textContent = "Online";
+            node.insertAdjacentElement("afterend", b);
+          }
+          break;
         }
-      } else if (subBadge) {
-        subBadge.remove();
       }
-    });
-
-    const headings = [...document.querySelectorAll("h1, h2, h3, div, span")].filter(
-      (el) => el.children.length === 0 && namesArray.includes(normalizeName(el.textContent))
-    );
-
-    headings.forEach((nameEl) => {
-      if (nameEl.closest(".plate, nav, aside")) return;
-      const container = nameEl.parentElement;
-      if (!container) return;
-
-      let badge = container.querySelector(".profile-online-badge");
-      if (!badge) {
-        badge = document.createElement("div");
-        badge.className = "profile-online-badge";
-        badge.textContent = "Online";
-        nameEl.insertAdjacentElement("afterend", badge);
-      }
-    });
+    }
   }
 
-  function applyPresenceState(stateObj) {
+  let channel = null;
+  let subscribed = false;
+
+  function applyState(stateObj) {
     const metas = Object.values(stateObj || {}).flat();
     const users = new Set();
     let guests = 0;
 
-    for (const m of metas) {
-      const uname = m && (m.username || m.u) ? normalizeName(m.username || m.u) : "";
-      const uid = m && (m.user_id || m.id) ? String(m.user_id || m.id).trim() : "";
-
+    for (let i = 0; i < metas.length; i++) {
+      const m = metas[i] || {};
+      const uname = norm(m.username || m.u || "");
+      const uid = m.user_id || m.id ? String(m.user_id || m.id).trim() : "";
       if (uname || uid) {
         users.add(uname || uid);
       } else {
@@ -1298,98 +1252,51 @@ function updatePresenceCountsFromState(stateObj) {
       }
     }
 
-    const rawPlayer = resolveCurrentPlayer();
-    const me = normalizeName(rawPlayer);
-    if (me) {
-      users.add(me);
-    }
+    const me = norm(getCurrentUser());
+    if (me) users.add(me);
 
     window.onlinePlayersSet = users;
     window.onlineUsersCount = users.size;
     window.onlinePresenceCount = users.size;
     window.onlineGuestsCount = guests;
 
-    if (typeof updatePresenceCountsFromState === "function") {
-      try {
-        const u = window.onlineUsersCount;
-        const g = window.onlineGuestsCount;
-        updatePresenceCountsFromState(stateObj);
-        window.onlineUsersCount = u;
-        window.onlinePresenceCount = u;
-        window.onlineGuestsCount = g;
-      } catch (_) {}
-    }
-
-    if (typeof renderStatusBar === "function") {
-      try {
-        renderStatusBar();
-      } catch (_) {}
-    }
-
-    updatePillAndStatus(rawPlayer, users.size, guests);
-    syncPlateAndProfileStatuses(users);
+    renderCountsAndBadges(users, guests);
   }
 
-  let channelRef = null;
-  let started = false;
+  function connectChannel() {
+    applyState(channel && typeof channel.presenceState === "function" ? channel.presenceState() : {});
+    if (subscribed) return;
 
-  function refreshFallback() {
-    applyPresenceState(
-      channelRef && typeof channelRef.presenceState === "function" ? channelRef.presenceState() : {}
-    );
-  }
-
-  function startWhenReady() {
-    refreshFallback();
-    if (started) return;
-    const sb = findSupabaseClient();
+    const sb = getClient();
     if (!sb) return;
-    started = true;
 
-    const ch = sb.channel("chess-online-users");
-    channelRef = ch;
-    let lastTrackedUser = undefined;
+    subscribed = true;
+    channel = sb.channel("chess-online-users");
 
-    async function syncMyPresence() {
-      const player = resolveCurrentPlayer();
-      const keyVal = player ? "user:" + normalizeName(player) : "guest";
-      if (keyVal === lastTrackedUser) return;
-      lastTrackedUser = keyVal;
-
-      await ch.track(
+    async function trackMe() {
+      const player = getCurrentUser();
+      await channel.track(
         player
           ? { username: player, online_at: new Date().toISOString() }
           : { guest: true, online_at: new Date().toISOString() }
       );
-      applyPresenceState(ch.presenceState());
+      applyState(channel.presenceState());
     }
 
-    ch.on("presence", { event: "sync" }, () => {
-      applyPresenceState(ch.presenceState());
+    channel.on("presence", { event: "sync" }, () => {
+      applyState(channel.presenceState());
     });
 
-    ch.subscribe(async (status) => {
+    channel.subscribe(async (status) => {
       if (status === "SUBSCRIBED") {
-        await syncMyPresence();
-        setInterval(syncMyPresence, 2000);
+        await trackMe();
+        setInterval(trackMe, 4000);
       }
     });
   }
 
-  startWhenReady();
-  setInterval(startWhenReady, 1000);
-
-  const observer = new MutationObserver(() => {
-    const rawPlayer = resolveCurrentPlayer();
-    const u = window.onlinePlayersSet || new Set();
-    syncPlateAndProfileStatuses(u);
-    updatePillAndStatus(
-      rawPlayer,
-      window.onlineUsersCount || u.size,
-      window.onlineGuestsCount || 0
-    );
-  });
-  observer.observe(document.body, { childList: true, subtree: true });
+  connectChannel();
+  setInterval(connectChannel, 1500);
 })();
   async function refreshPlayers(forceDecorate = false) {
     if (isFetchingPlayers) return;
