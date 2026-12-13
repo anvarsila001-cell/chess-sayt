@@ -1076,7 +1076,61 @@ function renderStatusBar() {
     } catch (_) {}
     renderStatusBar();
   }
+function updatePresenceCountsFromState(stateObj) {
+  const metas = Object.values(stateObj || {}).flat();
 
+  const loggedInUsers = new Set();
+  let guestSessions = 0;
+
+  for (const m of metas) {
+    const uname = m && (m.username || m.u)
+      ? String(m.username || m.u).trim().toLowerCase()
+      : "";
+    const uid = m && (m.user_id || m.id)
+      ? String(m.user_id || m.id).trim()
+      : "";
+
+    if (uname || uid) {
+      loggedInUsers.add(uname || uid);
+    } else {
+      guestSessions += 1;
+    }
+  }
+
+  window.onlineUsersCount = loggedInUsers.size;
+  window.onlinePresenceCount = loggedInUsers.size;
+  window.onlineGuestsCount = guestSessions;
+
+  if (typeof renderStatusBar === "function") {
+    renderStatusBar();
+  }
+}
+
+(function initLivePresenceCounter() {
+  const sb = typeof getSb === "function" ? getSb() : null;
+  if (!sb || typeof sb.channel !== "function") return;
+
+  const ch = sb.channel("chess-online-users");
+
+  ch.on("presence", { event: "sync" }, () => {
+    updatePresenceCountsFromState(ch.presenceState());
+  });
+
+  ch.subscribe(async (status) => {
+    if (status === "SUBSCRIBED") {
+      const u = typeof currentUser !== "undefined" && currentUser
+        ? currentUser
+        : (typeof detectCurrentUser === "function" ? detectCurrentUser() : null);
+
+      await ch.track(
+        u
+          ? { username: String(u), online_at: new Date().toISOString() }
+          : { guest: true, online_at: new Date().toISOString() }
+      );
+      updatePresenceCountsFromState(ch.presenceState());
+    }
+  });
+})();
   async function refreshPlayers(forceDecorate = false) {
     if (isFetchingPlayers) return;
     const sb = getSb();
