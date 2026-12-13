@@ -31,6 +31,10 @@ main::before{
 .tie.sel {
   align-self: start;
 }
+  #app .grid {
+  width: 100%;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+}
 aside::before{
   content:"";position:absolute;inset:0;pointer-events:none;z-index:0;
   background:linear-gradient(var(--menu-veil),var(--menu-veil)),var(--menu-bg) center/cover no-repeat;
