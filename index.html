@@ -1838,28 +1838,40 @@ function updatePresenceCountsFromState(stateObj) {
 
     const buttons = [...document.querySelectorAll("button")];
     const createBtn = buttons.find((b) =>
-      /turnir\s*(yarat|qo'?sh|och|tuz)|create\s*tournament/i.test((b.textContent || "").trim())
+      /turnir\s*(qo'?sh|yarat|och|tuz)|create\s*tournament/i.test((b.textContent || "").trim())
     );
     if (!createBtn) return;
 
-    const parent = createBtn.parentElement;
-    if (!parent) return;
-
     const label = document.createElement("label");
     label.className = "synergy-crown-checkbox-wrap";
+    label.style.margin = "0";
+    label.style.height = createBtn.offsetHeight ? createBtn.offsetHeight + "px" : "auto";
 
     const input = document.createElement("input");
     input.type = "checkbox";
     input.id = "synergyIsCrownCheckbox";
+    input.style.accentColor = "#fbbf24";
+    input.style.cursor = "pointer";
 
     const span = document.createElement("span");
-    span.textContent = "👑 Toj (Tojdor) uchun turnir";
+    span.textContent = "👑 Toj turniri";
 
     label.appendChild(input);
     label.appendChild(span);
-    parent.insertBefore(label, createBtn);
-  }
 
+    // Tugma bilan bir qatorda chiroyli turishi uchun o'ram yaratamiz
+    const row = document.createElement("div");
+    row.style.display = "flex";
+    row.style.alignItems = "center";
+    row.style.flexWrap = "wrap";
+    row.style.gap = "12px";
+    row.style.marginTop = "12px";
+
+    createBtn.style.marginTop = "0";
+    createBtn.parentNode.insertBefore(row, createBtn);
+    row.appendChild(createBtn);
+    row.appendChild(label);
+  }
   function injectFilterBar() {
     if (document.getElementById("synergyCrownFilterBar")) return;
 
