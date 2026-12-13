@@ -2022,7 +2022,8 @@ function updatePresenceCountsFromState(stateObj) {
   const SUPABASE_TABLE = "tournament_champion_state";
   const mem = {};
   let isSyncing = false;
-  let cloudLoadedOnce = false;
+  let rafScheduled = false;
+  let cloudPullStarted = false;
 
   function getStore(k) {
     try {
@@ -2054,11 +2055,11 @@ function updatePresenceCountsFromState(stateObj) {
     return null;
   }
 
-  async function pullFromCloud() {
-    if (cloudLoadedOnce) return;
-    cloudLoadedOnce = true;
+  async function pullFromCloudOnce() {
+    if (cloudPullStarted) return;
     const sb = getSupabaseClient();
     if (!sb) return;
+    cloudPullStarted = true;
     try {
       const { data, error } = await sb
         .from(SUPABASE_TABLE)
@@ -2080,7 +2081,7 @@ function updatePresenceCountsFromState(stateObj) {
       if (data.champion_history && typeof data.champion_history === "object") {
         setStore(CHAMP_HISTORY_KEY, JSON.stringify(data.champion_history));
       }
-      syncCrownAndChampionBadges();
+      scheduleSync();
     } catch (_) {}
   }
 
@@ -2360,7 +2361,6 @@ function updatePresenceCountsFromState(stateObj) {
     return null;
   }
 
-  // Faqat Chempionlik tarixi va amaldagi chempion yorlig'ini yozadi; toj (👑) ga tegmaydi
   function recordChampionTitle(playerName, tcCode, pointsText) {
     const cleanPlayer = cleanName(playerName);
     if (!cleanPlayer) return false;
@@ -2415,9 +2415,7 @@ function updatePresenceCountsFromState(stateObj) {
         return;
       }
 
-      const box = existing || document.createElement("section");
-      box.id = "synergyProfileChampHistory";
-      box.innerHTML = `
+      const nextHtml = `
         <h3>🏆 Chempionlik tarixi (${records.length} ta unvon)</h3>
         ${records
           .map(
@@ -2434,7 +2432,16 @@ function updatePresenceCountsFromState(stateObj) {
           .join("")}
       `;
 
-      if (!existing && app) {
+      if (existing) {
+        if (existing.dataset.synergyHash !== nextHtml) {
+          existing.dataset.synergyHash = nextHtml;
+          existing.innerHTML = nextHtml;
+        }
+      } else if (app) {
+        const box = document.createElement("section");
+        box.id = "synergyProfileChampHistory";
+        box.dataset.synergyHash = nextHtml;
+        box.innerHTML = nextHtml;
         app.appendChild(box);
       }
     } catch (_) {}
@@ -2460,7 +2467,6 @@ function updatePresenceCountsFromState(stateObj) {
       const activeChampTagOwner = readCurrentChampion();
       const hist = readChampHistory();
 
-      // 1. Chempion yorlig'i (🏆 Champion): faqat eng oxirgi chempionda turadi
       const rows = getTablePlayerRows();
       rows.forEach((tr) => {
         const tds = Array.from(tr.querySelectorAll("td"));
@@ -2474,46 +2480,55 @@ function updatePresenceCountsFromState(stateObj) {
           const tcs = Array.isArray(hist[pName])
             ? [...new Set(hist[pName].map((x) => x.tcCode).filter(Boolean))].join(", ")
             : "";
-          if (!existingTag || existingTag.previousElementSibling !== target) {
-            if (existingTag) existingTag.remove();
+          if (!existingTag) {
             const tag = document.createElement("span");
             tag.className = "synergy-champ-tag";
             tag.textContent = "🏆 Champion";
             tag.title = tcs ? `Amaldagi chempion · Tarix: ${tcs}` : "Amaldagi chempion";
             target.insertAdjacentElement("afterend", tag);
+          } else if (existingTag.previousElementSibling !== target) {
+            target.insertAdjacentElement("afterend", existingTag);
           }
         } else if (existingTag) {
           existingTag.remove();
         }
-      });
 
-      // 2. Toj (👑): faqat "👑 Toj turniri" orqali toj olgan o'yinchida turadi
-      Array.from(document.querySelectorAll(".synergy-crown-badge")).forEach((b) => b.remove());
+        const shouldShowCrown = Boolean(activeCrownOwner && pName === activeCrownOwner);
+        const existingCrown = tds[1].querySelector(".synergy-crown-badge");
+        const titleText = crown.timeControl
+          ? `Tojdor — Toj turniri (${crown.timeControl})`
+          : "Tojdor — Toj turniri g‘olibi";
 
-      if (activeCrownOwner) {
-        rows.forEach((tr) => {
-          const tds = Array.from(tr.querySelectorAll("td"));
-          if (!tds[1]) return;
-          const target = tds[1].querySelector("a") || tds[1].querySelector("span, strong, b") || tds[1];
-          const pName = cleanName(target.textContent);
-          if (pName === activeCrownOwner) {
-            const titleText = crown.timeControl
-              ? `Tojdor — Toj turniri (${crown.timeControl})`
-              : "Tojdor — Toj turniri g‘olibi";
+        if (shouldShowCrown) {
+          if (!existingCrown) {
             const badge = document.createElement("span");
             badge.className = "synergy-crown-badge";
             badge.textContent = "👑";
             badge.title = titleText;
-            target.insertAdjacentElement("afterend", badge);
+            const anchor = tds[1].querySelector(".synergy-champ-tag") || target;
+            anchor.insertAdjacentElement("afterend", badge);
+          } else if (existingCrown.title !== titleText) {
+            existingCrown.title = titleText;
           }
-        });
-      }
+        } else if (existingCrown) {
+          existingCrown.remove();
+        }
+      });
 
       renderProfileChampionHistory();
     } catch (_) {
     } finally {
       isSyncing = false;
     }
+  }
+
+  function scheduleSync() {
+    if (rafScheduled || isSyncing) return;
+    rafScheduled = true;
+    requestAnimationFrame(() => {
+      rafScheduled = false;
+      syncCrownAndChampionBadges();
+    });
   }
 
   function findPlayersBox(cbs) {
@@ -2545,7 +2560,7 @@ function updatePresenceCountsFromState(stateObj) {
       } else {
         writePendingChamp({ tcCode: activeTc, at: Date.now() });
       }
-      syncCrownAndChampionBadges();
+      scheduleSync();
     } catch (_) {}
   }
 
@@ -2562,7 +2577,6 @@ function updatePresenceCountsFromState(stateObj) {
           const writtenTc = tcInput ? String(tcInput.value || "").trim() : "";
           const cur = readCrown();
 
-          // Toj faqat "👑 Toj turniri" belgilanganda yangilanadi
           if (chk && chk.checked) {
             const first = getFirstPlacePlayer();
             writeCrown({
@@ -2580,8 +2594,8 @@ function updatePresenceCountsFromState(stateObj) {
                 });
               }
               chk.checked = false;
-              syncCrownAndChampionBadges();
-            }, 150);
+              scheduleSync();
+            }, 250);
           }
         } catch (_) {}
       });
@@ -2593,7 +2607,6 @@ function updatePresenceCountsFromState(stateObj) {
     if (saveTimeBtn && saveTimeBtn.dataset.synergyChampSaveBound !== "1") {
       saveTimeBtn.dataset.synergyChampSaveBound = "1";
       saveTimeBtn.addEventListener("click", handleSaveTimeTriggered);
-      saveTimeBtn.addEventListener("pointerdown", handleSaveTimeTriggered);
     }
   }
 
@@ -2601,7 +2614,7 @@ function updatePresenceCountsFromState(stateObj) {
     if (isSyncing) return;
     try {
       addStyle();
-      pullFromCloud();
+      pullFromCloudOnce();
 
       const endEl = document.getElementById("atour-end");
       if (endEl && !document.getElementById("adminCrownInline")) {
@@ -2659,21 +2672,36 @@ function updatePresenceCountsFromState(stateObj) {
       }
 
       bindAdminActions();
-      syncCrownAndChampionBadges();
+      scheduleSync();
     } catch (_) {}
   }
 
-  const observer = new MutationObserver(() => {
-    if (isSyncing) return;
-    syncCrownAndChampionBadges();
-  });
+  let observer = null;
+  function startObserver() {
+    if (observer || !document.body) return;
+    observer = new MutationObserver((mutations) => {
+      if (isSyncing) return;
+      for (const m of mutations) {
+        const target = m.target;
+        if (
+          target &&
+          target.nodeType === 1 &&
+          (target.classList?.contains("synergy-champ-tag") ||
+            target.classList?.contains("synergy-crown-badge") ||
+            target.id === "synergyProfileChampHistory")
+        ) {
+          return;
+        }
+      }
+      scheduleSync();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  }
 
   if (document.body) {
-    observer.observe(document.body, { childList: true, subtree: true });
+    startObserver();
   } else {
-    document.addEventListener("DOMContentLoaded", () => {
-      if (document.body) observer.observe(document.body, { childList: true, subtree: true });
-    });
+    document.addEventListener("DOMContentLoaded", startObserver);
   }
 
   document.addEventListener("click", (e) => {
@@ -2682,14 +2710,14 @@ function updatePresenceCountsFromState(stateObj) {
       handleSaveTimeTriggered();
     }
     if (e.target && e.target.closest && e.target.closest("a, button")) {
-      syncCrownAndChampionBadges();
+      setTimeout(scheduleSync, 50);
     }
   });
 
-  window.addEventListener("hashchange", () => tick());
+  window.addEventListener("hashchange", () => setTimeout(tick, 60));
 
   tick();
-  setInterval(tick, 120);
+  setInterval(tick, 1500);
 })();
 </script>
 </body></html>
