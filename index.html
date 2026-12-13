@@ -762,8 +762,12 @@ function admin(){
     <input type="text" id="atour-name" placeholder="Turnir nomi">
     <input type="number" id="atour-rounds" min="1" max="25" value="5" placeholder="Turlar soni" style="max-width:120px">
     <input type="datetime-local" id="atour-start" title="Boshlanish vaqti">
-    <input type="datetime-local" id="atour-end" title="Tugash vaqti">
-    <div class="arow" style="margin-top:8px">
+<input type="datetime-local" id="atour-end" title="Tugash vaqti">
+<label style="display:inline-flex;align-items:center;gap:6px;color:#fbbf24;font-weight:700;cursor:pointer;padding:4px 8px;">
+  <input type="checkbox" id="synergyIsCrownCheckbox" style="accent-color:#fbbf24;cursor:pointer;">
+  <span>👑 Toj turniri</span>
+</label>
+<div class="arow" style="margin-top:8px">
   <input type="number" id="atour-pcount-input" min="2" max="100" value="8" placeholder="Ishtirokchilar soni" style="max-width:170px">
   <span class="sub" style="margin:0">
     Tanlangan: <strong id="atour-selected-num">0</strong> / <span id="atour-limit-num">8</span> ta
