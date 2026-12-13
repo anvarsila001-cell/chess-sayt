@@ -1185,12 +1185,38 @@ function updatePresenceCountsFromState(stateObj) {
     document.head.appendChild(style);
   }
 
-  function updateStatusBarDOM(onlineCount, guestCount) {
-    const targetText = `Onlinelar: ${onlineCount} | Mehmonlar: ${guestCount}`;
-    const allEls = [...document.querySelectorAll("span, div, p, a, button, li")];
-    for (const el of allEls) {
-      if (el.children.length === 0 && /Onlinelar:\s*\d+\s*\|\s*Mehmonlar:\s*\d+/i.test(el.textContent || "")) {
-        el.textContent = targetText;
+  function updatePillAndStatus(currentPlayer, onlineCount, guestCount) {
+    const leafEls = [...document.querySelectorAll("span, div, p, a, button, li, strong, b")].filter(
+      (el) => el.children.length === 0
+    );
+
+    for (const el of leafEls) {
+      const txt = (el.textContent || "").trim();
+
+      if (/^Mehmon$/i.test(txt) && currentPlayer) {
+        el.textContent = currentPlayer;
+      } else if (/^Onlinelar:\s*\d+\s*\|\s*Mehmonlar:\s*\d+$/i.test(txt)) {
+        el.textContent = `Onlinelar: ${onlineCount} | Mehmonlar: ${guestCount}`;
+      }
+    }
+
+    // Kapsula ichidagi online sonini (masalan "Mehmon | 0" yonidagi "0" ni) yangilash
+    const containers = [...document.querySelectorAll("div, span, a, button")].filter((box) => {
+      const t = (box.textContent || "").replace(/\s+/g, " ").trim();
+      return (t.includes("|") && /\b\d+\b/.test(t) && box.children.length >= 2 && box.children.length <= 6);
+    });
+
+    for (const box of containers) {
+      const hasMehmonOrUser =
+        (currentPlayer && box.textContent.toLowerCase().includes(currentPlayer.toLowerCase())) ||
+        box.textContent.toLowerCase().includes("mehmon");
+      if (!hasMehmonOrUser) continue;
+
+      const numLeaf = [...box.querySelectorAll("span, div, b, strong")].find(
+        (n) => n.children.length === 0 && /^\d+$/.test((n.textContent || "").trim())
+      );
+      if (numLeaf) {
+        numLeaf.textContent = String(onlineCount);
       }
     }
   }
@@ -1199,7 +1225,6 @@ function updatePresenceCountsFromState(stateObj) {
     ensureOnlineStyles();
     const namesArray = [...onlineSet];
 
-    // 1. O'yinchilar ro'yxatidagi .plate kartochkalar
     document.querySelectorAll(".plate").forEach((plate) => {
       const uAttr = normalizeName(
         plate.dataset.username || plate.dataset.player || plate.dataset.user || ""
@@ -1207,7 +1232,13 @@ function updatePresenceCountsFromState(stateObj) {
       const textLower = (plate.textContent || "").toLowerCase();
       const isOnline =
         !!(uAttr && onlineSet.has(uAttr)) ||
-        namesArray.some((u) => u && new RegExp(`(^|[^a-z0-9_])${u.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z0-9_]|$)`).test(textLower));
+        namesArray.some(
+          (u) =>
+            u &&
+            new RegExp(
+              `(^|[^a-z0-9_])${u.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z0-9_]|$)`
+            ).test(textLower)
+        );
 
       plate.classList.toggle("is-online-player", isOnline);
 
@@ -1232,7 +1263,6 @@ function updatePresenceCountsFromState(stateObj) {
       }
     });
 
-    // 2. O'yinchi profili sahifasi ("SYNERGY_07" ostida)
     const headings = [...document.querySelectorAll("h1, h2, h3, div, span")].filter(
       (el) => el.children.length === 0 && namesArray.includes(normalizeName(el.textContent))
     );
@@ -1268,7 +1298,8 @@ function updatePresenceCountsFromState(stateObj) {
       }
     }
 
-    const me = normalizeName(resolveCurrentPlayer());
+    const rawPlayer = resolveCurrentPlayer();
+    const me = normalizeName(rawPlayer);
     if (me) {
       users.add(me);
     }
@@ -1295,17 +1326,18 @@ function updatePresenceCountsFromState(stateObj) {
       } catch (_) {}
     }
 
-    updateStatusBarDOM(users.size, guests);
+    updatePillAndStatus(rawPlayer, users.size, guests);
     syncPlateAndProfileStatuses(users);
-  }
-
-  // Supabase hali topilmasa ham joriy foydalanuvchini ko'rsatib turish
-  function refreshFallback() {
-    applyPresenceState(channelRef && typeof channelRef.presenceState === "function" ? channelRef.presenceState() : {});
   }
 
   let channelRef = null;
   let started = false;
+
+  function refreshFallback() {
+    applyPresenceState(
+      channelRef && typeof channelRef.presenceState === "function" ? channelRef.presenceState() : {}
+    );
+  }
 
   function startWhenReady() {
     refreshFallback();
@@ -1348,9 +1380,14 @@ function updatePresenceCountsFromState(stateObj) {
   setInterval(startWhenReady, 1000);
 
   const observer = new MutationObserver(() => {
+    const rawPlayer = resolveCurrentPlayer();
     const u = window.onlinePlayersSet || new Set();
     syncPlateAndProfileStatuses(u);
-    updateStatusBarDOM(window.onlineUsersCount || u.size, window.onlineGuestsCount || 0);
+    updatePillAndStatus(
+      rawPlayer,
+      window.onlineUsersCount || u.size,
+      window.onlineGuestsCount || 0
+    );
   });
   observer.observe(document.body, { childList: true, subtree: true });
 })();
