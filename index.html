@@ -1111,41 +1111,18 @@ function updatePresenceCountsFromState(stateObj) {
   if (!sb || typeof sb.channel !== "function") return;
 
   function resolveCurrentPlayer() {
-    if (typeof currentUser === "string" && currentUser.trim()) {
-      return currentUser.trim();
-    }
-    if (currentUser && typeof currentUser === "object") {
-      const nameFromObj = currentUser.username || currentUser.u || currentUser.name;
-      if (nameFromObj && String(nameFromObj).trim()) return String(nameFromObj).trim();
-    }
-    if (typeof detectCurrentUser === "function") {
-      const detected = detectCurrentUser();
-      if (typeof detected === "string" && detected.trim()) return detected.trim();
-      if (detected && typeof detected === "object") {
-        const dn = detected.username || detected.u || detected.name;
-        if (dn && String(dn).trim()) return String(dn).trim();
-      }
-    }
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i) || "";
-      if (/user|player|session|auth|login/i.test(key)) {
-        const raw = localStorage.getItem(key);
-        if (!raw) continue;
-        if (raw.length < 40 && !raw.startsWith("{") && !raw.startsWith("[")) {
-          if (raw.trim()) return raw.trim();
-        } else {
-          try {
-            const parsed = JSON.parse(raw);
-            const candidate =
-              parsed?.username ||
-              parsed?.u ||
-              parsed?.user?.user_metadata?.username ||
-              parsed?.user?.email?.split("@")[0];
-            if (candidate && String(candidate).trim()) return String(candidate).trim();
-          } catch (_) {}
+    try {
+      const puser = localStorage.getItem("puser");
+      if (puser && puser.trim()) {
+        const clean = puser.trim();
+        if (clean.startsWith("{")) {
+          const obj = JSON.parse(clean);
+          const name = obj?.username || obj?.u || obj?.name || obj?.user;
+          if (name && String(name).trim()) return String(name).trim();
         }
+        return clean;
       }
-    }
+    } catch (_) {}
     return null;
   }
 
@@ -1173,7 +1150,7 @@ function updatePresenceCountsFromState(stateObj) {
   ch.subscribe(async (status) => {
     if (status === "SUBSCRIBED") {
       await syncMyPresence();
-      setInterval(syncMyPresence, 2500);
+      setInterval(syncMyPresence, 2000);
     }
   });
 })();
