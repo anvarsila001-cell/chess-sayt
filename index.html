@@ -1139,6 +1139,14 @@ function updatePresenceCountsFromState(stateObj) {
     if (window.supabaseClient && typeof window.supabaseClient.channel === "function") {
       return window.supabaseClient;
     }
+    for (const key of Object.keys(window)) {
+      try {
+        const val = window[key];
+        if (val && typeof val === "object" && typeof val.channel === "function") {
+          return val;
+        }
+      } catch (_) {}
+    }
     return null;
   }
 
@@ -1150,12 +1158,13 @@ function updatePresenceCountsFromState(stateObj) {
       .plate.is-online-player {
         border-color: rgba(34, 197, 94, 0.55) !important;
       }
-      .plate-online-subbadge {
+      .plate-online-subbadge,
+      .profile-online-badge {
         display: inline-flex;
         align-items: center;
         gap: 6px;
         margin-top: 6px;
-        padding: 2px 9px;
+        padding: 3px 10px;
         border-radius: 999px;
         font-size: 11px;
         font-weight: 700;
@@ -1164,7 +1173,8 @@ function updatePresenceCountsFromState(stateObj) {
         background: rgba(34, 197, 94, 0.14);
         border: 1px solid rgba(34, 197, 94, 0.4);
       }
-      .plate-online-subbadge::before {
+      .plate-online-subbadge::before,
+      .profile-online-badge::before {
         content: "";
         width: 7px;
         height: 7px;
@@ -1185,19 +1195,22 @@ function updatePresenceCountsFromState(stateObj) {
     }
   }
 
-  function syncPlateStatuses(onlineSet) {
+  function syncPlateAndProfileStatuses(onlineSet) {
     ensureOnlineStyles();
-    const plates = document.querySelectorAll(".plate");
+    const namesArray = [...onlineSet];
 
-    plates.forEach((plate) => {
+    // 1. O'yinchilar ro'yxatidagi .plate kartochkalar
+    document.querySelectorAll(".plate").forEach((plate) => {
       const uAttr = normalizeName(
         plate.dataset.username || plate.dataset.player || plate.dataset.user || ""
       );
-      const isOnline = !!(uAttr && onlineSet.has(uAttr));
+      const textLower = (plate.textContent || "").toLowerCase();
+      const isOnline =
+        !!(uAttr && onlineSet.has(uAttr)) ||
+        namesArray.some((u) => u && new RegExp(`(^|[^a-z0-9_])${u.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z0-9_]|$)`).test(textLower));
 
       plate.classList.toggle("is-online-player", isOnline);
 
-      // Kartochka ichidagi OFFLINE / ONLINE matnini yangilash
       const textNodes = [...plate.querySelectorAll("*")].filter(
         (n) => n.children.length === 0 && /^(OFFLINE|ONLINE)$/i.test((n.textContent || "").trim())
       );
@@ -1206,7 +1219,6 @@ function updatePresenceCountsFromState(stateObj) {
         n.style.color = isOnline ? "#22c55e" : "";
       });
 
-      // Profil ostida qo'shimcha Online ko'rsatkichi
       let subBadge = plate.querySelector(".plate-online-subbadge");
       if (isOnline) {
         if (!subBadge) {
@@ -1217,6 +1229,25 @@ function updatePresenceCountsFromState(stateObj) {
         }
       } else if (subBadge) {
         subBadge.remove();
+      }
+    });
+
+    // 2. O'yinchi profili sahifasi ("SYNERGY_07" ostida)
+    const headings = [...document.querySelectorAll("h1, h2, h3, div, span")].filter(
+      (el) => el.children.length === 0 && namesArray.includes(normalizeName(el.textContent))
+    );
+
+    headings.forEach((nameEl) => {
+      if (nameEl.closest(".plate, nav, aside")) return;
+      const container = nameEl.parentElement;
+      if (!container) return;
+
+      let badge = container.querySelector(".profile-online-badge");
+      if (!badge) {
+        badge = document.createElement("div");
+        badge.className = "profile-online-badge";
+        badge.textContent = "Online";
+        nameEl.insertAdjacentElement("afterend", badge);
       }
     });
   }
@@ -1265,18 +1296,26 @@ function updatePresenceCountsFromState(stateObj) {
     }
 
     updateStatusBarDOM(users.size, guests);
-    syncPlateStatuses(users);
+    syncPlateAndProfileStatuses(users);
   }
 
+  // Supabase hali topilmasa ham joriy foydalanuvchini ko'rsatib turish
+  function refreshFallback() {
+    applyPresenceState(channelRef && typeof channelRef.presenceState === "function" ? channelRef.presenceState() : {});
+  }
+
+  let channelRef = null;
   let started = false;
 
   function startWhenReady() {
+    refreshFallback();
     if (started) return;
     const sb = findSupabaseClient();
     if (!sb) return;
     started = true;
 
     const ch = sb.channel("chess-online-users");
+    channelRef = ch;
     let lastTrackedUser = undefined;
 
     async function syncMyPresence() {
@@ -1303,20 +1342,17 @@ function updatePresenceCountsFromState(stateObj) {
         setInterval(syncMyPresence, 2000);
       }
     });
-
-    const observer = new MutationObserver(() => {
-      const u = window.onlinePlayersSet || new Set();
-      syncPlateStatuses(u);
-      updateStatusBarDOM(window.onlineUsersCount || u.size, window.onlineGuestsCount || 0);
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
   }
 
   startWhenReady();
-  const waitTimer = setInterval(() => {
-    startWhenReady();
-    if (started) clearInterval(waitTimer);
-  }, 300);
+  setInterval(startWhenReady, 1000);
+
+  const observer = new MutationObserver(() => {
+    const u = window.onlinePlayersSet || new Set();
+    syncPlateAndProfileStatuses(u);
+    updateStatusBarDOM(window.onlineUsersCount || u.size, window.onlineGuestsCount || 0);
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
 })();
   async function refreshPlayers(forceDecorate = false) {
     if (isFetchingPlayers) return;
