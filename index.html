@@ -2012,12 +2012,45 @@ function updatePresenceCountsFromState(stateObj) {
   syncCards();
 })();
 <script>
-window.addEventListener("load", () => {
-  const box = document.createElement("div");
-  box.id = "synergyCrownWrap";
-  box.style.cssText = "position:fixed;bottom:18px;right:18px;z-index:999999;background:#141008;border:2px solid #fbbf24;border-radius:8px;padding:10px 14px;color:#fbbf24;font-weight:700;font-size:14px;";
-  box.innerHTML = `<label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin:0;"><input type="checkbox" id="synergyIsCrownCheckbox" style="width:16px;height:16px;accent-color:#fbbf24;"><span>👑 Toj turniri</span></label>`;
-  document.body.appendChild(box);
-});
+setInterval(() => {
+  if (!document.getElementById("synergyCrownFixStyle")) {
+    const style = document.createElement("style");
+    style.id = "synergyCrownFixStyle";
+    style.textContent = `
+      .card, .arow { max-width: 100% !important; min-width: 0 !important; }
+      .arow { flex-wrap: wrap !important; }
+      #synergyCrownWrap {
+        display: block !important;
+        width: 100% !important;
+        min-width: 180px !important;
+        margin-top: 10px !important;
+      }
+      #synergyCrownWrap label {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 8px !important;
+        color: #fbbf24 !important;
+        font-weight: 700 !important;
+        cursor: pointer !important;
+        white-space: nowrap !important;
+        writing-mode: horizontal-tb !important;
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  const endInput = document.getElementById("atour-end");
+  if (!endInput || document.getElementById("synergyIsCrownCheckbox")) return;
+  const row = endInput.closest(".arow") || endInput;
+  row.insertAdjacentHTML(
+    "afterend",
+    `<div id="synergyCrownWrap">
+      <label>
+        <input type="checkbox" id="synergyIsCrownCheckbox" style="width:16px;height:16px;margin:0;accent-color:#fbbf24;cursor:pointer;">
+        <span>👑 Toj turniri</span>
+      </label>
+    </div>`
+  );
+}, 1200);
 </script>
 </body></html>
