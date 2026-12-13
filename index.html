@@ -2015,7 +2015,7 @@ function updatePresenceCountsFromState(stateObj) {
 <script>
 (() => {
   const CROWN_STORAGE_KEY = "synergyCrownByTc_v1";
-  const styleId = "synergyCrownFinalStyle";
+  const styleId = "synergyCrownExactBoardStyle";
 
   if (!document.getElementById(styleId)) {
     const st = document.createElement("style");
@@ -2074,17 +2074,23 @@ function updatePresenceCountsFromState(stateObj) {
     document.head.appendChild(st);
   }
 
-  function normKey(str) {
-    return (str || "")
-      .toLowerCase()
-      .replace(/\s+/g, "")
-      .replace(/[^a-z0-9+_-]/g, "");
+  function normTcKey(raw) {
+    const s = (raw || "").toLowerCase().trim();
+    if (!s) return "default";
+    // Agar "10+0", "15+10", "5+0", "3+2" ko'rinishida bo'lsa
+    const plusMatch = s.match(/(\d+\s*\+\s*\d+)/);
+    if (plusMatch) return plusMatch[1].replace(/\s+/g, "");
+    // Agar "10 min", "5 min" ko'rinishida bo'lsa
+    const minMatch = s.match(/(\d+)\s*min/);
+    if (minMatch) return `${minMatch[1]}+0`;
+    return s.replace(/\s+/g, "").replace(/[^a-z0-9+_-]/g, "") || "default";
   }
 
-  function normPlayer(str) {
-    return (str || "")
+  function normPlayerName(raw) {
+    return (raw || "")
       .replace(/👑/g, "")
       .replace(/\s*\([^)]*\)\s*$/g, "")
+      .replace(/\s+/g, " ")
       .trim()
       .toLowerCase();
   }
@@ -2108,7 +2114,7 @@ function updatePresenceCountsFromState(stateObj) {
     if (!selects.length) return null;
 
     const byOpts = selects.find((s) =>
-      [...s.options].some((o) => /rapid|blitz|bullet|classical|min|\+/i.test(o.textContent + " " + o.value))
+      [...s.options].some((o) => /rapid|blitz|bullet|classical|min|\+/i.test((o.textContent || "") + " " + (o.value || "")))
     );
     if (byOpts) return byOpts;
 
@@ -2120,83 +2126,60 @@ function updatePresenceCountsFromState(stateObj) {
     return selects[0];
   }
 
-  function getSelectedTimeControlKey() {
-    const activeTcBtn = [...document.querySelectorAll("button")].find((b) => {
-      const txt = (b.textContent || "").trim();
-      if (!/rapid|blitz|bullet|classical|min|\+/i.test(txt)) return false;
-      const cs = getComputedStyle(b);
-      return (
-        cs.backgroundColor.includes("251, 191, 36") ||
-        b.classList.contains("active") ||
-        b.getAttribute("aria-pressed") === "true"
-      );
-    });
-    if (activeTcBtn) {
-      return normKey(activeTcBtn.textContent);
+  function getActiveBoardTimeControlKey() {
+    // 1. Jadval tepasidagi faol vaqt nazorati tugmasi (masalan: button[data-tctab="10+0"].on)
+    const activeTab = document.querySelector("button[data-tctab].on, .tog button.on, button[data-tctab].active");
+    if (activeTab) {
+      const rawTab = activeTab.getAttribute("data-tctab") || activeTab.textContent || "";
+      return normTcKey(rawTab);
     }
 
+    // 2. Forma ichidagi vaqt nazorati <select>
     const sel = findTimeControlSelect();
     if (sel) {
       const opt = sel.options[sel.selectedIndex];
-      const raw = (opt?.textContent || opt?.value || sel.value || "").trim();
-      const k = normKey(raw);
-      if (k) return k;
+      const raw = (opt?.value || opt?.textContent || sel.value || "").trim();
+      if (raw) return normTcKey(raw);
     }
 
     return "default";
   }
 
-  function findFirstPlacePlayerElement() {
-    // 1. Klassik jadval satrlaridan 1-o'rinni qidiramiz
-    const trList = [...document.querySelectorAll("table tr, tbody tr")].filter((tr) => {
-      if (tr.closest("#atour-players-box, #adel-player")) return false;
-      return tr.querySelectorAll("td").length >= 2;
-    });
+  function getFirstPlaceRowInfo() {
+    const rows = [...document.querySelectorAll("table tbody tr, table tr")].filter(
+      (tr) => tr.querySelectorAll("td").length >= 2
+    );
 
-    for (const tr of trList) {
+    for (const tr of rows) {
       const cells = [...tr.querySelectorAll("td")];
-      const rankTxt = (cells[0]?.textContent || "").trim();
-      if (/^1\b/.test(rankTxt)) {
-        return cells[1].querySelector("a, button, span, strong, b") || cells[1];
+      const rankText = (cells[0]?.textContent || "").trim();
+      if (/^1\b/.test(rankText)) {
+        const playerLink = cells[1].querySelector("a");
+        const targetEl = playerLink || cells[1].querySelector("span, strong, b") || cells[1];
+        const playerName = normPlayerName(targetEl.textContent);
+        return { tr, targetEl, playerName };
       }
     }
-
-    // 2. Div/grid satrlaridan birinchi satrdagi o'yinchi elementini qidiramiz
-    const knownNames = [...document.querySelectorAll("select option")]
-      .map((o) => normPlayer(o.value || o.textContent))
-      .filter(Boolean);
-
-    if (knownNames.length) {
-      const hits = [...document.querySelectorAll("a, button, span, div")].filter((el) => {
-        if (el.closest("select, #atour-players-box, #adel-player, .admin-players-toggle")) return false;
-        if (el.children.length > 2) return false;
-        const txt = normPlayer(el.textContent);
-        return knownNames.includes(txt);
-      });
-      if (hits.length) return hits[0];
-    }
-
     return null;
   }
 
   function syncCrownsOnLeaderboard() {
     document.querySelectorAll(".synergy-tc-crown").forEach((el) => el.remove());
 
+    const first = getFirstPlaceRowInfo();
+    if (!first || !first.targetEl || !first.playerName) return;
+
+    const activeTc = getActiveBoardTimeControlKey();
     const map = readCrownMap();
-    const activeTc = getSelectedTimeControlKey();
-    const championName = normPlayer(map[activeTc] || "");
-    if (!championName) return;
+    const championForTc = normPlayerName(map[activeTc] || "");
 
-    const firstPlayerEl = findFirstPlacePlayerElement();
-    if (!firstPlayerEl) return;
-
-    const currentName = normPlayer(firstPlayerEl.textContent);
-    if (currentName && currentName === championName) {
+    // Faqat shu vaqt nazoratiga biriktirilgan g'olib 1-o'rinda turganda profil yonida 👑 ko'rsatamiz
+    if (championForTc && first.playerName === championForTc) {
       const badge = document.createElement("span");
       badge.className = "synergy-tc-crown";
       badge.title = `Tojdor (${activeTc})`;
       badge.textContent = "👑";
-      firstPlayerEl.insertAdjacentElement("afterend", badge);
+      first.targetEl.insertAdjacentElement("afterend", badge);
     }
   }
 
@@ -2229,16 +2212,17 @@ function updatePresenceCountsFromState(stateObj) {
     addBtn.addEventListener("click", () => {
       const crownChk = document.getElementById("adminCrownCheckbox");
       const isCrown = !!crownChk?.checked;
-      const tcKey = getSelectedTimeControlKey();
-
       if (!isCrown) return;
 
+      const sel = findTimeControlSelect();
+      const opt = sel?.options?.[sel.selectedIndex];
+      const tcKey = normTcKey((opt?.value || opt?.textContent || sel?.value || getActiveBoardTimeControlKey()));
+
       setTimeout(() => {
-        const firstEl = findFirstPlacePlayerElement();
-        const winner = normPlayer(firstEl?.textContent || "");
-        if (winner) {
+        const first = getFirstPlaceRowInfo();
+        if (first?.playerName) {
           const map = readCrownMap();
-          map[tcKey] = winner;
+          map[tcKey] = first.playerName;
           writeCrownMap(map);
           syncCrownsOnLeaderboard();
         }
@@ -2246,6 +2230,14 @@ function updatePresenceCountsFromState(stateObj) {
       }, 450);
     });
   }
+
+  // Vaqt nazorati tugmalari bosilganda jadvaldagi tojni darhol yangilaymiz
+  document.addEventListener("click", (e) => {
+    const tcBtn = e.target.closest("button[data-tctab], .tog button");
+    if (tcBtn) {
+      setTimeout(syncCrownsOnLeaderboard, 80);
+    }
+  });
 
   setInterval(() => {
     const endEl = document.getElementById("atour-end");
