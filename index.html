@@ -2125,6 +2125,7 @@ function updatePresenceCountsFromState(stateObj) {
 
   function writeCrownTourMeta(meta) {
     setStore(CROWN_TOUR_META_KEY, JSON.stringify(meta || {}));
+    pushToCloud();
   }
 
   function readCurrentChampion() {
@@ -2194,6 +2195,9 @@ function updatePresenceCountsFromState(stateObj) {
         if (typeof data.classic_crown.currentChampion === "string") {
           setStore(CURRENT_CHAMP_KEY, cleanName(data.classic_crown.currentChampion));
         }
+        if (data.classic_crown.crownTourMeta && typeof data.classic_crown.crownTourMeta === "object") {
+          setStore(CROWN_TOUR_META_KEY, JSON.stringify(data.classic_crown.crownTourMeta));
+        }
       }
       if (data.champion_history && typeof data.champion_history === "object") {
         setStore(CHAMP_HISTORY_KEY, JSON.stringify(data.champion_history));
@@ -2208,12 +2212,14 @@ function updatePresenceCountsFromState(stateObj) {
     try {
       const crown = readCrown();
       const hist = readChampHistory();
+      const meta = readCrownTourMeta();
       await sb.from(SUPABASE_TABLE).upsert(
         {
           id: "global",
           classic_crown: {
             ...crown,
-            currentChampion: readCurrentChampion()
+            currentChampion: readCurrentChampion(),
+            crownTourMeta: meta
           },
           champion_history: hist,
           updated_at: new Date().toISOString()
@@ -2313,7 +2319,7 @@ function updatePresenceCountsFromState(stateObj) {
           margin: 14px 0 18px 0;
           padding: 16px 18px;
           border-radius: 12px;
-          border: 1px solid rgba(251, 191, 36, 0.55);
+          border: 1px solid rgba(251, 191, 36, 0.6);
           background: linear-gradient(135deg, rgba(42, 27, 5, 0.96), rgba(16, 12, 5, 0.98));
           box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
           color: #f5f5f4;
@@ -2326,7 +2332,7 @@ function updatePresenceCountsFromState(stateObj) {
           gap: 10px;
           margin-bottom: 12px;
           padding-bottom: 10px;
-          border-bottom: 1px solid rgba(251, 191, 36, 0.22);
+          border-bottom: 1px solid rgba(251, 191, 36, 0.25);
         }
         .synergy-promo-title-wrap {
           display: flex;
@@ -2513,15 +2519,14 @@ function updatePresenceCountsFromState(stateObj) {
       document.querySelector(".home-view"),
       document.querySelector("[data-view='home']"),
       document.querySelector("main"),
-      document.getElementById("app")
+      document.getElementById("app"),
+      document.body
     ];
 
     for (const el of candidates) {
-      if (el && el.offsetParent !== null) {
-        return el;
-      }
+      if (el) return el;
     }
-    return document.getElementById("app") || document.body;
+    return document.body;
   }
 
   function renderMainMenuCrownPromo(standings, crown, activeChampTagOwner) {
@@ -2542,7 +2547,8 @@ function updatePresenceCountsFromState(stateObj) {
       }
 
       const tourName = (meta && meta.title) || "👑 Toj Turniri";
-      const timeLabel = formatTcLabel((meta && meta.timeControl) || crown.timeControl || getActiveTimeControl());
+      const rawTime = (meta && meta.timeControl) || crown.timeControl || getActiveTimeControl();
+      const timeLabel = formatTcLabel(rawTime);
       const topStandings = standings.slice(0, 8);
 
       const rowsHtml = topStandings.length
