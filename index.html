@@ -2013,183 +2013,158 @@ function updatePresenceCountsFromState(stateObj) {
 })();
 <script>
 (() => {
-  const styleId = "synergyAdminFinalStyle";
-  if (!document.getElementById(styleId)) {
-    const style = document.createElement("style");
-    style.id = styleId;
-    style.textContent = `
-      #synergyCrownWrap {
-        display: inline-flex !important;
-        align-items: center !important;
-        margin-right: 10px !important;
-        vertical-align: middle !important;
-      }
-      #synergyCrownWrap label {
-        display: inline-flex !important;
-        align-items: center !important;
-        gap: 6px !important;
-        padding: 9px 14px !important;
-        border: 1px solid rgba(251, 191, 36, 0.45) !important;
-        border-radius: 3px !important;
-        background: rgba(251, 191, 36, 0.08) !important;
-        color: #fbbf24 !important;
-        font-weight: 700 !important;
-        font-size: 14px !important;
-        white-space: nowrap !important;
-        cursor: pointer !important;
-      }
-      #synergyCrownWrap input[type="checkbox"] {
-        width: 15px !important;
-        height: 15px !important;
-        margin: 0 !important;
-        accent-color: #fbbf24 !important;
-        cursor: pointer !important;
-      }
-      .synergy-dd {
-        position: relative !important;
-        display: inline-block !important;
-        min-width: 220px !important;
-        margin-right: 10px !important;
-        vertical-align: middle !important;
-      }
-      .synergy-dd-btn {
-        width: 100% !important;
-        display: flex !important;
-        align-items: center !important;
-        justify-content: space-between !important;
-        gap: 14px !important;
-        padding: 10px 14px !important;
-        background: #0d0a04 !important;
-        border: 1px solid rgba(251, 191, 36, 0.35) !important;
-        border-radius: 2px !important;
-        color: #f5f5f4 !important;
-        font-size: 14px !important;
-        font-weight: 500 !important;
-        cursor: pointer !important;
-        white-space: nowrap !important;
-      }
-      .synergy-dd-btn:hover,
-      .synergy-dd.open .synergy-dd-btn {
-        border-color: rgba(251, 191, 36, 0.7) !important;
-      }
-      .synergy-dd-menu {
-        display: none !important;
-        position: absolute !important;
-        top: calc(100% + 4px) !important;
-        left: 0 !important;
-        min-width: 250px !important;
-        max-height: 230px !important;
-        overflow-y: auto !important;
-        background: #0d0a04 !important;
-        border: 1px solid rgba(251, 191, 36, 0.45) !important;
-        border-radius: 4px !important;
-        padding: 6px !important;
-        z-index: 99999 !important;
-        box-shadow: 0 10px 24px rgba(0, 0, 0, 0.8) !important;
-      }
-      .synergy-dd.open .synergy-dd-menu {
-        display: block !important;
-      }
-      .synergy-dd-menu label {
-        display: flex !important;
-        align-items: center !important;
-        gap: 8px !important;
-        padding: 6px 8px !important;
-        color: #f5f5f4 !important;
-        font-size: 13px !important;
-        cursor: pointer !important;
-        border-radius: 3px !important;
-      }
-      .synergy-dd-menu label:hover {
-        background: rgba(251, 191, 36, 0.12) !important;
-      }
-      .synergy-dd-menu input[type="checkbox"] {
-        accent-color: #fbbf24 !important;
-      }
-    `;
-    document.head.appendChild(style);
-  }
+  const style = document.createElement("style");
+  style.textContent = `
+    #adminCrownBox {
+      display: inline-flex !important;
+      align-items: center !important;
+      margin-right: 10px !important;
+      vertical-align: middle !important;
+    }
+    #adminCrownBox label {
+      display: inline-flex !important;
+      align-items: center !important;
+      gap: 6px !important;
+      padding: 8px 12px !important;
+      border: 1px solid #fbbf24 !important;
+      border-radius: 6px !important;
+      background: rgba(251, 191, 36, 0.12) !important;
+      color: #fbbf24 !important;
+      font-weight: 700 !important;
+      font-size: 13px !important;
+      white-space: nowrap !important;
+      cursor: pointer !important;
+    }
+    #adminCrownBox input[type="checkbox"] {
+      width: 15px !important;
+      height: 15px !important;
+      margin: 0 !important;
+      accent-color: #fbbf24 !important;
+      cursor: pointer !important;
+    }
+    #adminPlayersDropdown {
+      position: relative !important;
+      display: inline-block !important;
+      min-width: 190px !important;
+      margin-right: 10px !important;
+      vertical-align: middle !important;
+    }
+    #adminPlayersBtn {
+      width: 100% !important;
+      display: flex !important;
+      align-items: center !important;
+      justify-content: space-between !important;
+      gap: 10px !important;
+      padding: 9px 12px !important;
+      background: #0d0a04 !important;
+      border: 1px solid rgba(251, 191, 36, 0.45) !important;
+      border-radius: 6px !important;
+      color: #f5f5f4 !important;
+      font-size: 13px !important;
+      font-weight: 600 !important;
+      cursor: pointer !important;
+      white-space: nowrap !important;
+    }
+    #adminPlayersMenu {
+      display: none !important;
+      position: absolute !important;
+      top: calc(100% + 4px) !important;
+      left: 0 !important;
+      min-width: 240px !important;
+      max-height: 220px !important;
+      overflow-y: auto !important;
+      background: #0d0a04 !important;
+      border: 1px solid rgba(251, 191, 36, 0.5) !important;
+      border-radius: 6px !important;
+      padding: 6px !important;
+      z-index: 99999 !important;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.8) !important;
+    }
+    #adminPlayersDropdown.open #adminPlayersMenu {
+      display: block !important;
+    }
+    #adminPlayersMenu label {
+      display: flex !important;
+      align-items: center !important;
+      gap: 8px !important;
+      padding: 6px 8px !important;
+      color: #f5f5f4 !important;
+      font-size: 13px !important;
+      cursor: pointer !important;
+      border-radius: 4px !important;
+    }
+    #adminPlayersMenu label:hover {
+      background: rgba(251, 191, 36, 0.14) !important;
+    }
+    #adminPlayersMenu input[type="checkbox"] {
+      accent-color: #fbbf24 !important;
+    }
+  `;
+  document.head.appendChild(style);
 
-  if (!window.__synergyDdDocBound) {
-    window.__synergyDdDocBound = true;
-    document.addEventListener("click", (e) => {
-      document.querySelectorAll(".synergy-dd.open").forEach((el) => {
-        if (!el.contains(e.target)) el.classList.remove("open");
-      });
-    });
-  }
+  document.addEventListener("click", (e) => {
+    const dd = document.getElementById("adminPlayersDropdown");
+    if (dd && !dd.contains(e.target)) {
+      dd.classList.remove("open");
+    }
+  });
 
-  function runFix() {
+  setInterval(() => {
     const addBtn = [...document.querySelectorAll("button")].find((b) =>
       /turnir\s*qo/i.test((b.textContent || "").trim())
     );
     if (!addBtn) return;
 
-    // 1. "👑 Toj turniri"
-    if (!document.getElementById("synergyCrownWrap")) {
+    if (!document.getElementById("adminCrownBox")) {
       const crown = document.createElement("span");
-      crown.id = "synergyCrownWrap";
+      crown.id = "adminCrownBox";
       crown.innerHTML = `
         <label>
-          <input type="checkbox" id="synergyIsCrownCheckbox">
+          <input type="checkbox" id="adminCrownCheckbox">
           <span>👑 Toj turniri</span>
         </label>
       `;
       addBtn.insertAdjacentElement("beforebegin", crown);
     }
 
-    // 2. O'yinchilar ro'yxatini rasmdagi uslubdagi dropdown menyuga o'tkazish
-    if (!addBtn.parentElement.querySelector(".synergy-dd")) {
-      const scope = addBtn.closest(".card, form, section, div") || document.body;
-      const cbs = [...scope.querySelectorAll('input[type="checkbox"]')].filter(
-        (cb) => cb.id !== "synergyIsCrownCheckbox" && !cb.closest(".synergy-dd")
+    if (!document.getElementById("adminPlayersDropdown")) {
+      const cbs = [...document.querySelectorAll('input[type="checkbox"]')].filter(
+        (cb) => cb.id !== "adminCrownCheckbox"
       );
-
       if (cbs.length > 0) {
         const dd = document.createElement("div");
-        dd.className = "synergy-dd";
+        dd.id = "adminPlayersDropdown";
 
         const btn = document.createElement("button");
         btn.type = "button";
-        btn.className = "synergy-dd-btn";
+        btn.id = "adminPlayersBtn";
+        btn.innerHTML = `<span>O‘yinchilar</span><span>⌄</span>`;
 
         const menu = document.createElement("div");
-        menu.className = "synergy-dd-menu";
+        menu.id = "adminPlayersMenu";
 
         cbs.forEach((cb) => {
           const item = cb.closest("label") || cb.parentElement;
           if (item) menu.appendChild(item);
         });
 
-        const refreshText = () => {
-          const checked = [...menu.querySelectorAll('input[type="checkbox"]:checked')];
-          if (checked.length === 0) {
-            const firstLabel = (menu.querySelector("label")?.textContent || "synergy_o7").trim().split(/\s+/)[0];
-            btn.innerHTML = `<span>${firstLabel}</span><span>⌄</span>`;
-          } else if (checked.length === 1) {
-            const oneLabel = (checked[0].closest("label")?.textContent || "").trim().split(/\s+/)[0];
-            btn.innerHTML = `<span>${oneLabel}</span><span>⌄</span>`;
-          } else {
-            btn.innerHTML = `<span>${checked.length} ta tanlandi</span><span>⌄</span>`;
-          }
+        const updateCount = () => {
+          const count = menu.querySelectorAll('input[type="checkbox"]:checked').length;
+          btn.innerHTML = `<span>${count > 0 ? count + " ta tanlandi" : "O‘yinchilar"}</span><span>⌄</span>`;
         };
 
         btn.addEventListener("click", (e) => {
           e.stopPropagation();
           dd.classList.toggle("open");
         });
-        menu.addEventListener("change", refreshText);
+        menu.addEventListener("change", updateCount);
 
         dd.appendChild(btn);
         dd.appendChild(menu);
         addBtn.insertAdjacentElement("beforebegin", dd);
-        refreshText();
       }
     }
-  }
-
-  runFix();
-  setInterval(runFix, 700);
+  }, 600);
 })();
 </script>
 </body></html>
