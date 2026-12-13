@@ -2014,7 +2014,9 @@ function updatePresenceCountsFromState(stateObj) {
 </script>
 <script>
 (() => {
-  const styleId = "synergyAdminPlayersFixStyle";
+  const CROWN_STORAGE_KEY = "synergyCrownByTc_v1";
+  const styleId = "synergyAdminCrownAndPlayersStyle";
+
   if (!document.getElementById(styleId)) {
     const st = document.createElement("style");
     st.id = styleId;
@@ -2060,13 +2062,142 @@ function updatePresenceCountsFromState(stateObj) {
         font-weight: 600;
         cursor: pointer;
       }
+      .synergy-tc-crown {
+        display: inline-flex;
+        align-items: center;
+        margin-left: 6px;
+        font-size: 14px;
+        line-height: 1;
+        vertical-align: middle;
+      }
     `;
     document.head.appendChild(st);
   }
 
+  function normKey(str) {
+    return (str || "")
+      .toLowerCase()
+      .replace(/\s+/g, "")
+      .replace(/[^a-z0-9+_-]/g, "");
+  }
+
+  function readCrownMap() {
+    try {
+      return JSON.parse(localStorage.getItem(CROWN_STORAGE_KEY) || "{}");
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function writeCrownMap(map) {
+    try {
+      localStorage.setItem(CROWN_STORAGE_KEY, JSON.stringify(map));
+    } catch (_) {}
+  }
+
+  function findTimeControlSelect() {
+    const selects = [...document.querySelectorAll("select")];
+    if (!selects.length) return null;
+
+    // Vaqt nazorati variantlari bor selectni topamiz
+    const byOpts = selects.find((s) =>
+      [...s.options].some((o) => /rapid|blitz|bullet|classical|min|\+/i.test(o.textContent + " " + o.value))
+    );
+    if (byOpts) return byOpts;
+
+    // #atour-end ga eng yaqin select
+    const endEl = document.getElementById("atour-end");
+    if (endEl) {
+      const near = selects.find((s) => endEl.parentElement?.contains(s) || s.parentElement?.contains(endEl));
+      if (near) return near;
+    }
+    return selects[0];
+  }
+
+  function getSelectedTimeControlKey() {
+    const sel = findTimeControlSelect();
+    if (sel) {
+      const opt = sel.options[sel.selectedIndex];
+      const raw = (opt?.textContent || opt?.value || sel.value || "").trim();
+      const k = normKey(raw);
+      if (k) return k;
+    }
+
+    // Agar jadval tepasidagi faol vaqt nazorati tugmasi bo'lsa
+    const activeTcBtn = [...document.querySelectorAll("button")].find((b) => {
+      const txt = (b.textContent || "").trim();
+      if (!/rapid|blitz|bullet|classical|min|\+/i.test(txt)) return false;
+      const cs = getComputedStyle(b);
+      return cs.backgroundColor.includes("251, 191, 36") || b.classList.contains("active") || b.getAttribute("aria-pressed") === "true";
+    });
+    if (activeTcBtn) {
+      return normKey(activeTcBtn.textContent);
+    }
+    return "default";
+  }
+
+  function getFirstPlacePlayerInTable() {
+    // Jadval satrlaridan 1-o'rindagi o'yinchini topamiz
+    const rows = [...document.querySelectorAll("table tr, tbody tr")].filter((tr) => {
+      const cells = [...tr.querySelectorAll("td")];
+      return cells.length >= 2;
+    });
+
+    for (const tr of rows) {
+      const cells = [...tr.querySelectorAll("td")];
+      const rankText = (cells[0]?.textContent || "").trim();
+      if (/^1\b/.test(rankText)) {
+        const playerLinkOrSpan = cells[1].querySelector("a, span, strong, b") || cells[1];
+        const name = (playerLinkOrSpan.textContent || "").replace(/👑/g, "").trim();
+        if (name) return { name, targetEl: playerLinkOrSpan };
+      }
+    }
+
+    if (rows[0]) {
+      const cells = [...rows[0].querySelectorAll("td")];
+      if (cells[1]) {
+        const playerLinkOrSpan = cells[1].querySelector("a, span, strong, b") || cells[1];
+        const name = (playerLinkOrSpan.textContent || "").replace(/👑/g, "").trim();
+        if (name) return { name, targetEl: playerLinkOrSpan };
+      }
+    }
+    return null;
+  }
+
+  function syncCrownsOnLeaderboard() {
+    // Avval eski toj belgilarini tozalaymiz
+    document.querySelectorAll(".synergy-tc-crown").forEach((el) => el.remove());
+
+    const map = readCrownMap();
+    const activeTc = getSelectedTimeControlKey();
+    const championForTc = map[activeTc];
+    if (!championForTc) return;
+
+    const rows = [...document.querySelectorAll("table tr, tbody tr")].filter(
+      (tr) => tr.querySelectorAll("td").length >= 2
+    );
+
+    for (const tr of rows) {
+      const cells = [...tr.querySelectorAll("td")];
+      const rankText = (cells[0]?.textContent || "").trim();
+      // Faqat 1-o'rindagi g'olib profili yonida ko'rsatamiz
+      if (!/^1\b/.test(rankText)) continue;
+
+      const playerEl = cells[1].querySelector("a, span, strong, b") || cells[1];
+      const playerName = (playerEl.textContent || "").replace(/👑/g, "").trim().toLowerCase();
+
+      if (playerName && playerName === championForTc.toLowerCase()) {
+        const badge = document.createElement("span");
+        badge.className = "synergy-tc-crown";
+        badge.title = `Tojdor (${activeTc})`;
+        badge.textContent = "👑";
+        playerEl.insertAdjacentElement("afterend", badge);
+      }
+    }
+  }
+
   function findPlayersBox(cbs) {
     if (!cbs.length) return null;
-    // Chekboxlarning eng yaqin umumiy ota elementini topamiz (butun turnir formasiga chiqib ketmasdan)
     let el = cbs[0].parentElement;
     while (el && el !== document.body) {
       const boxCbs = el.querySelectorAll('input[type="checkbox"]');
@@ -2074,7 +2205,6 @@ function updatePresenceCountsFromState(stateObj) {
         /turnir\s*qo/i.test((b.textContent || "").trim())
       );
       if (boxCbs.length === cbs.length && !hasAddBtn && el.children.length >= 1) {
-        // Agar yana bir qadam ichkariga kirish mumkin bo'lsa, eng tor blokni olamiz
         const inner = [...el.children].find(
           (ch) => ch.querySelectorAll('input[type="checkbox"]').length === cbs.length
         );
@@ -2083,6 +2213,34 @@ function updatePresenceCountsFromState(stateObj) {
       el = el.parentElement;
     }
     return cbs[0].parentElement;
+  }
+
+  function bindCrownTournamentSubmit() {
+    const addBtn = [...document.querySelectorAll("button")].find((b) =>
+      /turnir\s*qo/i.test((b.textContent || "").trim())
+    );
+    if (!addBtn || addBtn.dataset.synergyCrownBound === "1") return;
+    addBtn.dataset.synergyCrownBound = "1";
+
+    addBtn.addEventListener("click", () => {
+      const crownChk = document.getElementById("adminCrownCheckbox");
+      const isCrown = !!crownChk?.checked;
+      const tcKey = getSelectedTimeControlKey();
+
+      if (!isCrown) return;
+
+      // Turnir qo'shilgach jadval yangilanishini kutib, 1-o'rindagi g'olibni shu vaqt nazoratiga bog'laymiz
+      setTimeout(() => {
+        const first = getFirstPlacePlayerInTable();
+        if (first?.name) {
+          const map = readCrownMap();
+          map[tcKey] = first.name;
+          writeCrownMap(map);
+          syncCrownsOnLeaderboard();
+        }
+        if (crownChk) crownChk.checked = false;
+      }, 450);
+    });
   }
 
   setInterval(() => {
@@ -2101,7 +2259,6 @@ function updatePresenceCountsFromState(stateObj) {
     if (cbs.length > 0) {
       const box = findPlayersBox(cbs);
       if (box && !box.querySelector(".admin-players-toggle")) {
-        // Agar avval boshqa joyga qo'shilgan eski tugma bo'lsa, tozalaymiz
         document.querySelectorAll(".admin-players-toggle").forEach((oldBtn) => {
           if (!box.contains(oldBtn)) {
             oldBtn.parentElement?.classList.remove("admin-players-collapsed");
@@ -2132,6 +2289,9 @@ function updatePresenceCountsFromState(stateObj) {
         box.prepend(btn);
       }
     }
+
+    bindCrownTournamentSubmit();
+    syncCrownsOnLeaderboard();
   }, 600);
 })();
 </script>
