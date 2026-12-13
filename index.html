@@ -698,7 +698,7 @@ function admin(){
   </span>
 </div>
 <div id="atour-players-box" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:6px;max-height:180px;overflow-y:auto;padding:8px;margin-top:6px;border:1px solid rgba(255,255,255,.15);border-radius:6px">
-  ${sorted().map(p => `<label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px"><input type="checkbox" class="atour-pchk" value="${esc(p.u)}"><span>${esc(p.name \vert{}\vert{} p.u)} (${rate(p) || "–"})</span></label>`).join("")}
+  ${sorted().map(p => '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px"><input type="checkbox" class="atour-pchk" value="' + esc(p.u) + '"><span>' + esc(p.name || p.u) + ' (' + (rate(p) || '–') + ')</span></label>').join('')}
 </div>
     <button class="abtn" id="atour-add">Turnir qo‘shish</button>
   </div>
