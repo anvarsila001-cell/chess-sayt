@@ -2019,29 +2019,29 @@ function updatePresenceCountsFromState(stateObj) {
   const CURRENT_CHAMP_KEY = "synergyCurrentChampion_v1";
   const PENDING_CHAMP_KEY = "synergyPendingChampion_v1";
   const CROWN_TOUR_META_KEY = "synergyCrownTournamentMeta_v1";
-  const STYLE_ID = "synergyChampionAndClassicStyle";
+  const STYLE_ID = "synergyAllInOneCrownStyle";
   const BANNER_ID = "synergyCrownPromoBanner";
   const SUPABASE_TABLE = "tournament_champion_state";
 
-  // Yuborgan rasmingiz (tilla shaxmat donasi va yiqilgan donalar) asosidagi rasm.
-  // Agar rasmni saytingizga fayl qilib yuklagan bo'lsangiz, shu yerga masalan "./toj-fon.jpg" deb yozing.
-  const CROWN_BANNER_BG_URL = "";
+  // Agar yuborgan rasmni loyihaga fayl qilib saqlagan bo'lsangiz, masalan "./toj-fon.jpg" deb yozing
+  const CUSTOM_BG_IMAGE_URL = "";
 
-  const FALLBACK_CHESS_QUEEN_BG = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='960' height='420' viewBox='0 0 960 420'%3E%3Cdefs%3E%3CradialGradient id='warmSpot' cx='50%25' cy='50%25' r='55%25'%3E%3Cstop offset='0%25' stop-color='%23f59e0b' stop-opacity='0.34'/%3E%3Cstop offset='55%25' stop-color='%2378350f' stop-opacity='0.14'/%3E%3Cstop offset='100%25' stop-color='%23050301' stop-opacity='0'/%3E%3C/radialGradient%3E%3ClinearGradient id='goldQueen' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%23fef08a' stop-opacity='0.58'/%3E%3Cstop offset='50%25' stop-color='%23eab308' stop-opacity='0.36'/%3E%3Cstop offset='100%25' stop-color='%23713f12' stop-opacity='0.16'/%3E%3C/linearGradient%3E%3ClinearGradient id='fallenPiece' x1='0%25' y1='0%25' x2='100%25' y2='0%25'%3E%3Cstop offset='0%25' stop-color='%23e2e8f0' stop-opacity='0.24'/%3E%3Cstop offset='100%25' stop-color='%23334155' stop-opacity='0.08'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='960' height='420' fill='%23070502'/%3E%3Cellipse cx='480' cy='210' rx='440' ry='185' fill='url(%23warmSpot)'/%3E%3Cg transform='translate(170,255) rotate(-78)' fill='url(%23fallenPiece)' stroke='%23cbd5e1' stroke-opacity='0.22' stroke-width='2'%3E%3Cellipse cx='24' cy='8' rx='24' ry='9'/%3E%3Cpath d='M9,14 L39,14 L33,62 L15,62 Z'/%3E%3Ccircle cx='24' cy='73' r='14'/%3E%3C/g%3E%3Cg transform='translate(285,268) rotate(-85)' fill='url(%23fallenPiece)' stroke='%23cbd5e1' stroke-opacity='0.20' stroke-width='2'%3E%3Cellipse cx='22' cy='8' rx='20' ry='8'/%3E%3Cpath d='M8,14 L36,14 L30,54 L14,54 Z'/%3E%3Ccircle cx='22' cy='64' r='12'/%3E%3C/g%3E%3Cg transform='translate(615,264) rotate(84)' fill='url(%23fallenPiece)' stroke='%23cbd5e1' stroke-opacity='0.20' stroke-width='2'%3E%3Cellipse cx='22' cy='8' rx='20' ry='8'/%3E%3Cpath d='M8,14 L36,14 L30,54 L14,54 Z'/%3E%3Ccircle cx='22' cy='64' r='12'/%3E%3C/g%3E%3Cg transform='translate(725,248) rotate(76)' fill='url(%23fallenPiece)' stroke='%23cbd5e1' stroke-opacity='0.22' stroke-width='2'%3E%3Cellipse cx='24' cy='8' rx='24' ry='9'/%3E%3Cpath d='M9,14 L39,14 L33,62 L15,62 Z'/%3E%3Ccircle cx='24' cy='73' r='14'/%3E%3C/g%3E%3Cg transform='translate(432,72)' fill='url(%23goldQueen)' stroke='%23fde047' stroke-opacity='0.45' stroke-width='2.5' stroke-linejoin='round'%3E%3Ccircle cx='48' cy='10' r='7.5'/%3E%3Cpath d='M22,38 L48,18 L74,38 L65,55 L31,55 Z'/%3E%3Cpath d='M30,55 L66,55 L76,162 L20,162 Z'/%3E%3Crect x='10' y='162' width='76' height='16' rx='5'/%3E%3Crect x='4' y='178' width='88' height='15' rx='5'/%3E%3C/g%3E%3C/svg%3E")`;
+  const ROYAL_CHESS_BG = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='960' height='420' viewBox='0 0 960 420'%3E%3Cdefs%3E%3CradialGradient id='warmSpot' cx='50%25' cy='48%25' r='55%25'%3E%3Cstop offset='0%25' stop-color='%23f59e0b' stop-opacity='0.36'/%3E%3Cstop offset='58%25' stop-color='%2378350f' stop-opacity='0.14'/%3E%3Cstop offset='100%25' stop-color='%23050301' stop-opacity='0'/%3E%3C/radialGradient%3E%3ClinearGradient id='goldPiece' x1='0%25' y1='0%25' x2='100%25' y2='100%3E%3Cstop offset='0%25' stop-color='%23fef08a' stop-opacity='0.60'/%3E%3Cstop offset='50%25' stop-color='%23eab308' stop-opacity='0.36'/%3E%3Cstop offset='100%25' stop-color='%23713f12' stop-opacity='0.16'/%3E%3C/linearGradient%3E%3ClinearGradient id='fallenPiece' x1='0%25' y1='0%25' x2='100%25' y2='0%25'%3E%3Cstop offset='0%25' stop-color='%23e2e8f0' stop-opacity='0.24'/%3E%3Cstop offset='100%25' stop-color='%23334155' stop-opacity='0.08'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='960' height='420' fill='%23070502'/%3E%3Cellipse cx='480' cy='205' rx='440' ry='180' fill='url(%23warmSpot)'/%3E%3Cg transform='translate(170,255) rotate(-78)' fill='url(%23fallenPiece)' stroke='%23cbd5e1' stroke-opacity='0.22' stroke-width='2'%3E%3Cellipse cx='24' cy='8' rx='24' ry='9'/%3E%3Cpath d='M9,14 L39,14 L33,62 L15,62 Z'/%3E%3Ccircle cx='24' cy='73' r='14'/%3E%3C/g%3E%3Cg transform='translate(285,268) rotate(-85)' fill='url(%23fallenPiece)' stroke='%23cbd5e1' stroke-opacity='0.20' stroke-width='2'%3E%3Cellipse cx='22' cy='8' rx='20' ry='8'/%3E%3Cpath d='M8,14 L36,14 L30,54 L14,54 Z'/%3E%3Ccircle cx='22' cy='64' r='12'/%3E%3C/g%3E%3Cg transform='translate(615,264) rotate(84)' fill='url(%23fallenPiece)' stroke='%23cbd5e1' stroke-opacity='0.20' stroke-width='2'%3E%3Cellipse cx='22' cy='8' rx='20' ry='8'/%3E%3Cpath d='M8,14 L36,14 L30,54 L14,54 Z'/%3E%3Ccircle cx='22' cy='64' r='12'/%3E%3C/g%3E%3Cg transform='translate(725,248) rotate(76)' fill='url(%23fallenPiece)' stroke='%23cbd5e1' stroke-opacity='0.22' stroke-width='2'%3E%3Cellipse cx='24' cy='8' rx='24' ry='9'/%3E%3Cpath d='M9,14 L39,14 L33,62 L15,62 Z'/%3E%3Ccircle cx='24' cy='73' r='14'/%3E%3C/g%3E%3Cg transform='translate(432,72)' fill='url(%23goldPiece)' stroke='%23fde047' stroke-opacity='0.45' stroke-width='2.5' stroke-linejoin='round'%3E%3Ccircle cx='48' cy='10' r='7.5'/%3E%3Cpath d='M22,38 L48,18 L74,38 L65,55 L31,55 Z'/%3E%3Cpath d='M30,55 L66,55 L76,162 L20,162 Z'/%3E%3Crect x='10' y='162' width='76' height='16' rx='5'/%3E%3Crect x='4' y='178' width='88' height='15' rx='5'/%3E%3C/g%3E%3C/svg%3E")`;
 
   const mem = {};
-  let isApplyingBadges = false;
-  let badgeRafId = null;
+  let isSyncing = false;
+  let rafId = null;
   let tableObserver = null;
   let cloudPullStarted = false;
   let lastBannerHtml = "";
+  let lastProfileHtml = "";
 
-  function getBannerBackgroundStyle() {
-    if (CROWN_BANNER_BG_URL && CROWN_BANNER_BG_URL.trim()) {
-      const cleanUrl = CROWN_BANNER_BG_URL.trim().replace(/"/g, "%22");
-      return `linear-gradient(155deg, rgba(14, 9, 3, 0.72), rgba(6, 4, 2, 0.88)), url("${cleanUrl}")`;
+  function getBannerBg() {
+    if (CUSTOM_BG_IMAGE_URL && CUSTOM_BG_IMAGE_URL.trim()) {
+      const safe = CUSTOM_BG_IMAGE_URL.trim().replace(/"/g, "%22");
+      return `linear-gradient(155deg, rgba(14, 9, 3, 0.72), rgba(6, 4, 2, 0.88)), url("${safe}")`;
     }
-    return `linear-gradient(155deg, rgba(20, 13, 3, 0.68), rgba(7, 5, 2, 0.86)), ${FALLBACK_CHESS_QUEEN_BG}`;
+    return `linear-gradient(155deg, rgba(20, 13, 3, 0.68), rgba(7, 5, 2, 0.86)), ${ROYAL_CHESS_BG}`;
   }
 
   function getStore(k) {
@@ -2201,18 +2201,24 @@ function updatePresenceCountsFromState(stateObj) {
         .select("classic_crown, champion_history")
         .eq("id", "global")
         .maybeSingle();
-
       if (error || !data) return;
 
       if (data.classic_crown && typeof data.classic_crown === "object") {
+        const cur = readCrown();
         setStore(
           CROWN_KEY,
           JSON.stringify({
-            champion: typeof data.classic_crown.champion === "string" ? data.classic_crown.champion : "",
-            timeControl: typeof data.classic_crown.timeControl === "string" ? data.classic_crown.timeControl : ""
+            champion:
+              typeof data.classic_crown.champion === "string" && data.classic_crown.champion
+                ? data.classic_crown.champion
+                : cur.champion,
+            timeControl:
+              typeof data.classic_crown.timeControl === "string" && data.classic_crown.timeControl
+                ? data.classic_crown.timeControl
+                : cur.timeControl
           })
         );
-        if (typeof data.classic_crown.currentChampion === "string") {
+        if (typeof data.classic_crown.currentChampion === "string" && data.classic_crown.currentChampion) {
           setStore(CURRENT_CHAMP_KEY, cleanName(data.classic_crown.currentChampion));
         }
         if (data.classic_crown.crownTourMeta && typeof data.classic_crown.crownTourMeta === "object") {
@@ -2222,7 +2228,7 @@ function updatePresenceCountsFromState(stateObj) {
       if (data.champion_history && typeof data.champion_history === "object") {
         setStore(CHAMP_HISTORY_KEY, JSON.stringify(data.champion_history));
       }
-      scheduleBadgeSync();
+      scheduleSync();
     } catch (_) {}
   }
 
@@ -2249,7 +2255,7 @@ function updatePresenceCountsFromState(stateObj) {
     } catch (_) {}
   }
 
-  function addStyle() {
+  function injectStyle() {
     try {
       let s = document.getElementById(STYLE_ID);
       if (!s) {
@@ -2321,6 +2327,7 @@ function updatePresenceCountsFromState(stateObj) {
           line-height: 1;
           vertical-align: middle;
           pointer-events: none;
+          user-select: none;
         }
         .synergy-champ-tag {
           display: inline-flex;
@@ -2329,14 +2336,15 @@ function updatePresenceCountsFromState(stateObj) {
           margin-left: 6px;
           padding: 2px 7px;
           border-radius: 999px;
-          border: 1px solid rgba(251, 191, 36, 0.55);
-          background: rgba(251, 191, 36, 0.14);
+          border: 1px solid rgba(251, 191, 36, 0.58);
+          background: rgba(251, 191, 36, 0.15);
           color: #fbbf24;
           font-size: 11px;
           font-weight: 700;
           line-height: 1.2;
           vertical-align: middle;
           pointer-events: none;
+          user-select: none;
         }
         #${BANNER_ID} {
           position: relative;
@@ -2346,7 +2354,7 @@ function updatePresenceCountsFromState(stateObj) {
           border-radius: 16px;
           border: 1px solid rgba(251, 191, 36, 0.72);
           background-color: #080502;
-          background-image: ${getBannerBackgroundStyle()};
+          background-image: ${getBannerBg()};
           background-size: cover;
           background-position: center;
           background-repeat: no-repeat;
@@ -2466,10 +2474,27 @@ function updatePresenceCountsFromState(stateObj) {
     } catch (_) {}
   }
 
-  function isMainHomeHash() {
+  function isMainHomeScreen() {
     const h = String(window.location.hash || "").trim().toLowerCase();
-    if (!h || h === "#" || h === "#/" || h === "#home" || h === "#main") return true;
-    return false;
+    if (h.startsWith("#p/")) return false;
+    if (/admin|tour|turnir|jadval|qatnash|board|game|play|match/i.test(h)) return false;
+    if (document.getElementById("atour-end")) return false;
+    if (document.querySelector("chess-board, .chessboard, [data-board], canvas.board")) return false;
+    return !h || h === "#" || h === "#/" || h === "#home" || h === "#main";
+  }
+
+  function findHomeMount() {
+    const candidates = [
+      document.getElementById("home"),
+      document.querySelector(".home-view"),
+      document.querySelector("[data-view='home']"),
+      document.querySelector("main"),
+      document.getElementById("app")
+    ];
+    for (const el of candidates) {
+      if (el) return el;
+    }
+    return null;
   }
 
   function getActiveTimeControl() {
@@ -2484,22 +2509,22 @@ function updatePresenceCountsFromState(stateObj) {
     return "10+0";
   }
 
-  function getTablePlayerRows() {
+  function getTableRows() {
     return Array.from(document.querySelectorAll("table tr")).filter(
-      (tr) =>
-        !tr.closest(`#${BANNER_ID}`) &&
-        tr.querySelectorAll("td").length >= 2 &&
-        tr.querySelectorAll("th").length === 0
+      (tr) => !tr.closest(`#${BANNER_ID}`) && tr.querySelectorAll("td").length >= 2 && tr.querySelectorAll("th").length === 0
     );
   }
 
   function getStandingsSnapshot() {
-    const rows = getTablePlayerRows();
+    const rows = getTableRows();
     const list = [];
     rows.forEach((tr, idx) => {
       const tds = Array.from(tr.querySelectorAll("td"));
       if (!tds[1]) return;
-      const target = tds[1].querySelector("a") || tds[1].querySelector("span, strong, b") || tds[1];
+      const target =
+        tds[1].querySelector("a") ||
+        tds[1].querySelector("span:not(.synergy-champ-tag):not(.synergy-crown-badge), strong, b") ||
+        tds[1];
       const name = displayName(target.textContent);
       if (!name) return;
       const rankText = (tds[0]?.textContent || "").trim() || String(idx + 1);
@@ -2508,34 +2533,65 @@ function updatePresenceCountsFromState(stateObj) {
         rank: rankText,
         name,
         cleanName: cleanName(name),
-        points: ptsText,
-        target
+        points: ptsText
       });
     });
     return list;
   }
 
-  function getSelectedChallengerNicks() {
+  function getFirstPlacePlayer() {
+    const list = getStandingsSnapshot();
+    for (const item of list) {
+      if (/^1\b/.test(item.rank)) return item;
+    }
+    return list[0] || null;
+  }
+
+  function collectCheckedChallengers() {
     const cbs = Array.from(document.querySelectorAll('input[type="checkbox"]')).filter(
       (c) => c.id !== "adminCrownCheckbox" && c.checked
     );
-    const nicks = [];
+    const list = [];
     for (const cb of cbs) {
-      const holder = cb.closest("label, li, div, tr") || cb.parentElement;
-      if (!holder) continue;
-      const firstToken = String(holder.textContent || "").trim().split(/\s+/)[0];
-      const txt = displayName(firstToken || holder.textContent);
-      if (txt) nicks.push(txt);
+      const box = cb.closest("label, li, div, tr") || cb.parentElement;
+      if (!box) continue;
+      const firstPart = String(box.textContent || "").trim().split(/\s+/)[0];
+      const nick = displayName(firstPart || box.textContent);
+      if (nick) list.push(nick);
     }
-    return [...new Set(nicks)];
+    return [...new Set(list)];
   }
 
-  function getFirstPlacePlayer() {
-    const standings = getStandingsSnapshot();
-    for (const item of standings) {
-      if (/^1\b/.test(item.rank)) return item;
+  function extractStartAndEndTimes() {
+    let startTime = "";
+    let endTime = "";
+    const fields = Array.from(document.querySelectorAll("input, select"));
+    for (const f of fields) {
+      if (f.id === "adminCrownTimeInput") continue;
+      const metaStr = `${f.id || ""} ${f.name || ""} ${f.placeholder || ""} ${f.getAttribute("aria-label") || ""}`.toLowerCase();
+      const val = String(f.value || "").trim();
+      if (!val) continue;
+      if (!startTime && /start|boshlan|boshlash|begin|from/i.test(metaStr)) startTime = val;
+      else if (!endTime && /end|tugash|tugay|finish|until|to\b|atour-end/i.test(metaStr)) endTime = val;
     }
-    return standings[0] || null;
+    const endEl = document.getElementById("atour-end");
+    if (!endTime && endEl && String(endEl.value || "").trim()) {
+      endTime = String(endEl.value || "").trim();
+    }
+    return { startTime, endTime };
+  }
+
+  function getTourTitle() {
+    const inputs = Array.from(document.querySelectorAll("input[type='text'], input:not([type])"));
+    for (const inp of inputs) {
+      if (inp.id === "adminCrownTimeInput") continue;
+      const ph = String(inp.placeholder || "").toLowerCase();
+      const val = String(inp.value || "").trim();
+      if (val && (/turnir|nom|title|name/i.test(ph) || inp.closest("#atour-end")?.parentElement)) {
+        return val;
+      }
+    }
+    return "Toj Turniri";
   }
 
   function recordChampionTitle(playerName, tcCode, pointsText) {
@@ -2570,43 +2626,30 @@ function updatePresenceCountsFromState(stateObj) {
     return true;
   }
 
-  function extractStartAndEndTimes() {
-    let startVal = "";
-    let endVal = "";
-
-    const inputs = Array.from(document.querySelectorAll("input, select"));
-    for (const el of inputs) {
-      if (el.id === "adminCrownTimeInput") continue;
-      const idAndName = `${el.id || ""} ${el.name || ""} ${el.placeholder || ""} ${el.getAttribute("aria-label") || ""}`.toLowerCase();
-      const rawVal = String(el.value || "").trim();
-      if (!rawVal) continue;
-
-      if (!startVal && /start|boshlan|boshlash|begin|from/i.test(idAndName)) {
-        startVal = rawVal;
-      } else if (!endVal && /end|tugash|tugay|finish|until|to\b|atour-end/i.test(idAndName)) {
-        endVal = rawVal;
+  function handleSaveTimeTriggered() {
+    try {
+      const activeTc = getActiveTimeControl();
+      const first = getFirstPlacePlayer();
+      if (first && first.cleanName) {
+        recordChampionTitle(first.cleanName, activeTc, first.points);
+        writePendingChamp(null);
+      } else {
+        writePendingChamp({ tcCode: activeTc, at: Date.now() });
       }
-    }
-
-    const endEl = document.getElementById("atour-end");
-    if (!endVal && endEl && String(endEl.value || "").trim()) {
-      endVal = String(endEl.value || "").trim();
-    }
-
-    return { startVal, endVal };
+      scheduleSync();
+    } catch (_) {}
   }
 
-  function updateMainMenuBanner(standings, crown) {
+  function renderMainMenuBanner(standings, crown) {
     try {
       const meta = readCrownTourMeta();
-      const hasCrownActive = Boolean(meta && meta.active);
-      const onHome = isMainHomeHash();
-      const mount = document.getElementById("home") || document.querySelector("main") || document.getElementById("app") || document.body;
-
+      const isActive = Boolean(meta && meta.active);
+      const onHome = isMainHomeScreen();
+      const mount = findHomeMount();
       let banner = document.getElementById(BANNER_ID);
 
-      if (!hasCrownActive || !onHome || !mount) {
-        if (banner) {
+      if (!isActive || !onHome || !mount) {
+        if (banner && banner.style.display !== "none") {
           banner.style.display = "none";
         }
         return;
@@ -2620,41 +2663,43 @@ function updatePresenceCountsFromState(stateObj) {
         mount.prepend(banner);
       }
 
-      banner.style.display = "block";
+      if (banner.style.display !== "block") {
+        banner.style.display = "block";
+      }
 
       const tourName = (meta && meta.title) || "Toj Turniri";
-      const rawTime = (meta && meta.timeControl) || crown.timeControl || getActiveTimeControl();
-      const timeControlText = formatTcLabel(rawTime);
-      const startTime = (meta && meta.startTime) || "Belgilanmagan";
-      const endTime = (meta && meta.endTime) || "Belgilanmagan";
+      const tcInput = document.getElementById("adminCrownTimeInput");
+      const rawTc =
+        (meta && meta.timeControl) ||
+        (tcInput && String(tcInput.value || "").trim()) ||
+        crown.timeControl ||
+        "10+0";
+      const tcText = formatTcLabel(rawTc);
+      const startText = (meta && meta.startTime) || "Belgilanmagan";
+      const endText = (meta && meta.endTime) || "Belgilanmagan";
 
-      const tojdorRaw = crown.champion || (meta && meta.tojdor) || "";
-      const tojdorClean = cleanName(tojdorRaw);
-      const tojdorNick = tojdorRaw
-        ? displayName(tojdorRaw)
-        : (standings[0] ? standings[0].name : "Aniqlanmoqda");
+      const tableNicks = standings.map((s) => s.name);
+      const tojdorRaw = crown.champion || (meta && meta.tojdor) || tableNicks[0] || "Aniqlanmoqda";
+      const tojdorNick = displayName(tojdorRaw) || "Aniqlanmoqda";
+      const tojdorKey = cleanName(tojdorNick);
 
-      const metaChallengers = Array.isArray(meta && meta.challengers) ? meta.challengers : [];
-      const fromStandings = standings
-        .filter((s) => s.cleanName !== tojdorClean)
-        .map((s) => s.name);
-
-      const challengerNicks = [...new Set([...metaChallengers, ...fromStandings])]
+      const savedChallengers = Array.isArray(meta && meta.challengers) ? meta.challengers : [];
+      const challengers = [...new Set([...savedChallengers, ...tableNicks])]
         .map((n) => displayName(n))
-        .filter((n) => n && cleanName(n) !== tojdorClean);
+        .filter((n) => n && cleanName(n) !== tojdorKey);
 
-      const challengersHtml = challengerNicks.length
-        ? challengerNicks.map((nick) => `<span class="synergy-challenger-chip">⚔️ ${nick}</span>`).join("")
-        : `<span style="opacity:.72; font-size:12px;">Da’vogarlar ro‘yxati shakllanmoqda</span>`;
+      const challengersHtml = challengers.length
+        ? challengers.map((nick) => `<span class="synergy-challenger-chip">⚔️ ${nick}</span>`).join("")
+        : `<span style="opacity:.75; font-size:12px;">Da’vogarlar ro‘yxati shakllanmoqda</span>`;
 
       const html = `
         <div class="synergy-crown-top">
           <div class="synergy-crown-icon-big">👑</div>
           <h2 class="synergy-crown-tour-name">${tourName}</h2>
           <div class="synergy-crown-time-row">
-            <span class="synergy-time-pill">⏱ Vaqt nazorati: ${timeControlText}</span>
-            <span class="synergy-time-pill">🟢 Boshlanish: ${startTime}</span>
-            <span class="synergy-time-pill">🔴 Tugash: ${endTime}</span>
+            <span class="synergy-time-pill">⏱ Vaqt nazorati: ${tcText}</span>
+            <span class="synergy-time-pill">🟢 Boshlanish: ${startText}</span>
+            <span class="synergy-time-pill">🔴 Tugash: ${endText}</span>
           </div>
         </div>
         <div class="synergy-crown-grid">
@@ -2663,7 +2708,7 @@ function updatePresenceCountsFromState(stateObj) {
             <div class="synergy-tojdor-nick">${tojdorNick}</div>
           </div>
           <div class="synergy-crown-box">
-            <div class="synergy-crown-box-label">⚔️ Da’vogarlar (${challengerNicks.length})</div>
+            <div class="synergy-crown-box-label">⚔️ Da’vogarlar (${challengers.length})</div>
             <div class="synergy-challengers-list">${challengersHtml}</div>
           </div>
         </div>
@@ -2676,7 +2721,7 @@ function updatePresenceCountsFromState(stateObj) {
     } catch (_) {}
   }
 
-  function updateProfileHistory() {
+  function renderProfileHistory() {
     try {
       const hash = String(window.location.hash || "");
       const m = hash.match(/#p\/([^/?#]+)/i);
@@ -2685,6 +2730,7 @@ function updatePresenceCountsFromState(stateObj) {
 
       if (!m || !m[1]) {
         if (existing) existing.remove();
+        lastProfileHtml = "";
         return;
       }
 
@@ -2694,6 +2740,7 @@ function updatePresenceCountsFromState(stateObj) {
 
       if (!records.length) {
         if (existing) existing.remove();
+        lastProfileHtml = "";
         return;
       }
 
@@ -2715,24 +2762,26 @@ function updatePresenceCountsFromState(stateObj) {
       `;
 
       if (existing) {
-        if (existing.dataset.synergyHash !== html) {
-          existing.dataset.synergyHash = html;
+        if (lastProfileHtml !== html) {
+          lastProfileHtml = html;
           existing.innerHTML = html;
         }
       } else if (app) {
         const box = document.createElement("section");
         box.id = "synergyProfileChampHistory";
-        box.dataset.synergyHash = html;
+        lastProfileHtml = html;
         box.innerHTML = html;
         app.appendChild(box);
       }
     } catch (_) {}
   }
 
-  function applyBadgesNow() {
-    if (isApplyingBadges) return;
-    isApplyingBadges = true;
+  function syncAllNow() {
+    if (isSyncing) return;
+    isSyncing = true;
     try {
+      injectStyle();
+
       const standings = getStandingsSnapshot();
       const first = getFirstPlacePlayer();
       const pending = readPendingChamp();
@@ -2746,82 +2795,89 @@ function updatePresenceCountsFromState(stateObj) {
 
       const crown = readCrown();
       const activeCrownOwner = cleanName(crown.champion);
-      let activeChampTagOwner = readCurrentChampion();
-      const hist = readChampHistory();
 
-      if (!activeChampTagOwner) {
+      let activeChampOwner = readCurrentChampion();
+      const hist = readChampHistory();
+      if (!activeChampOwner) {
         const histKeys = Object.keys(hist).filter((k) => Array.isArray(hist[k]) && hist[k].length > 0);
         if (histKeys.length > 0) {
-          activeChampTagOwner = cleanName(histKeys[0]);
-          setStore(CURRENT_CHAMP_KEY, activeChampTagOwner);
+          activeChampOwner = cleanName(histKeys[0]);
+          setStore(CURRENT_CHAMP_KEY, activeChampOwner);
         }
       }
 
-      const rows = getTablePlayerRows();
+      const rows = getTableRows();
       rows.forEach((tr) => {
         const tds = Array.from(tr.querySelectorAll("td"));
-        if (!tds[1]) return;
-        const target = tds[1].querySelector("a") || tds[1].querySelector("span, strong, b") || tds[1];
-        const pName = cleanName(target.textContent);
-        const shouldShowChampTag = Boolean(activeChampTagOwner && pName === activeChampTagOwner);
-        const shouldShowCrown = Boolean(activeCrownOwner && pName === activeCrownOwner);
+        const cell = tds[1];
+        if (!cell) return;
 
-        let tagEl = tds[1].querySelector(".synergy-champ-tag");
-        if (shouldShowChampTag) {
+        const target =
+          cell.querySelector("a") ||
+          cell.querySelector("span:not(.synergy-champ-tag):not(.synergy-crown-badge), strong, b") ||
+          cell;
+        const pName = cleanName(target.textContent);
+        if (!pName) return;
+
+        const needChamp = Boolean(activeChampOwner && pName === activeChampOwner);
+        const needCrown = Boolean(activeCrownOwner && pName === activeCrownOwner);
+
+        let champEl = cell.querySelector(".synergy-champ-tag");
+        if (needChamp) {
           const tcs = Array.isArray(hist[pName])
             ? [...new Set(hist[pName].map((x) => x.tcCode).filter(Boolean))].join(", ")
             : "";
-          if (!tagEl) {
-            tagEl = document.createElement("span");
-            tagEl.className = "synergy-champ-tag";
-            tagEl.textContent = "🏆 Champion";
-            tagEl.title = tcs ? `Amaldagi chempion · Tarix: ${tcs}` : "Amaldagi chempion";
-            target.insertAdjacentElement("afterend", tagEl);
+          if (!champEl) {
+            champEl = document.createElement("span");
+            champEl.className = "synergy-champ-tag";
+            champEl.textContent = "🏆 Champion";
+            champEl.title = tcs ? `Amaldagi chempion · Tarix: ${tcs}` : "Amaldagi chempion";
+            target.insertAdjacentElement("afterend", champEl);
           }
-        } else if (tagEl) {
-          tagEl.remove();
-          tagEl = null;
+        } else if (champEl) {
+          champEl.remove();
+          champEl = null;
         }
 
-        let crownEl = tds[1].querySelector(".synergy-crown-badge");
-        const titleText = crown.timeControl
+        let crownEl = cell.querySelector(".synergy-crown-badge");
+        const crownTitle = crown.timeControl
           ? `Tojdor — Toj turniri (${crown.timeControl})`
           : "Tojdor — Toj turniri g‘olibi";
 
-        if (shouldShowCrown) {
+        if (needCrown) {
           if (!crownEl) {
             crownEl = document.createElement("span");
             crownEl.className = "synergy-crown-badge";
             crownEl.textContent = "👑";
-            crownEl.title = titleText;
-            const anchor = tagEl || target;
+            crownEl.title = crownTitle;
+            const anchor = champEl || target;
             anchor.insertAdjacentElement("afterend", crownEl);
-          } else if (crownEl.title !== titleText) {
-            crownEl.title = titleText;
+          } else if (crownEl.title !== crownTitle) {
+            crownEl.title = crownTitle;
           }
         } else if (crownEl) {
           crownEl.remove();
         }
       });
 
-      updateMainMenuBanner(standings, crown);
-      updateProfileHistory();
-      attachTableObserver();
+      renderMainMenuBanner(standings, crown);
+      renderProfileHistory();
+      observeTablesOnly();
     } catch (_) {
     } finally {
-      isApplyingBadges = false;
+      isSyncing = false;
     }
   }
 
-  function scheduleBadgeSync() {
-    if (badgeRafId !== null) return;
-    badgeRafId = requestAnimationFrame(() => {
-      badgeRafId = null;
-      applyBadgesNow();
+  function scheduleSync() {
+    if (rafId !== null) return;
+    rafId = requestAnimationFrame(() => {
+      rafId = null;
+      syncAllNow();
     });
   }
 
-  function attachTableObserver() {
+  function observeTablesOnly() {
     const tables = Array.from(document.querySelectorAll("table")).filter(
       (tbl) => !tbl.closest(`#${BANNER_ID}`)
     );
@@ -2829,15 +2885,15 @@ function updatePresenceCountsFromState(stateObj) {
 
     if (!tableObserver) {
       tableObserver = new MutationObserver(() => {
-        if (!isApplyingBadges) {
-          scheduleBadgeSync();
+        if (!isSyncing) {
+          scheduleSync();
         }
       });
     }
 
     tables.forEach((tbl) => {
-      if (tbl.dataset.synergyObserved !== "1") {
-        tbl.dataset.synergyObserved = "1";
+      if (tbl.dataset.synergyTableObserved !== "1") {
+        tbl.dataset.synergyTableObserved = "1";
         tableObserver.observe(tbl, { childList: true, subtree: true });
       }
     });
@@ -2862,35 +2918,8 @@ function updatePresenceCountsFromState(stateObj) {
     return cbs[0].parentElement;
   }
 
-  function handleSaveTimeTriggered() {
-    try {
-      const activeTc = getActiveTimeControl();
-      const first = getFirstPlacePlayer();
-      if (first && first.cleanName) {
-        recordChampionTitle(first.cleanName, activeTc, first.points);
-        writePendingChamp(null);
-      } else {
-        writePendingChamp({ tcCode: activeTc, at: Date.now() });
-      }
-      scheduleBadgeSync();
-    } catch (_) {}
-  }
-
-  function getTourNameInputValue() {
-    const inputs = Array.from(document.querySelectorAll("input[type='text'], input:not([type])"));
-    for (const inp of inputs) {
-      if (inp.id === "adminCrownTimeInput") continue;
-      const ph = String(inp.placeholder || "").toLowerCase();
-      const val = String(inp.value || "").trim();
-      if (val && (/turnir|nom|title|name/i.test(ph) || inp.closest("#atour-end")?.parentElement)) {
-        return val;
-      }
-    }
-    return "Toj Turniri";
-  }
-
-  function bindAdminControls() {
-    addStyle();
+  function bindAdminUi() {
+    injectStyle();
 
     const endEl = document.getElementById("atour-end");
     if (endEl && !document.getElementById("adminCrownInline")) {
@@ -2950,70 +2979,71 @@ function updatePresenceCountsFromState(stateObj) {
     const addBtn = Array.from(document.querySelectorAll("button")).find((b) =>
       /turnir\s*qo/i.test((b.textContent || "").trim())
     );
-    if (addBtn && addBtn.dataset.synergyCrownBound !== "1") {
-      addBtn.dataset.synergyCrownBound = "1";
+    if (addBtn && addBtn.dataset.synergyAllBound !== "1") {
+      addBtn.dataset.synergyAllBound = "1";
       addBtn.addEventListener("click", () => {
         try {
           const chk = document.getElementById("adminCrownCheckbox");
-          const tcInput = document.getElementById("adminCrownTimeInput");
-          const writtenTc = tcInput ? String(tcInput.value || "").trim() : "";
-          const cur = readCrown();
+          if (!chk || !chk.checked) return;
 
-          if (chk && chk.checked) {
-            const first = getFirstPlacePlayer();
-            const tourTitle = getTourNameInputValue();
-            const nextTc = writtenTc || cur.timeControl || getActiveTimeControl();
-            const { startVal, endVal } = extractStartAndEndTimes();
-            const selectedNicks = getSelectedChallengerNicks();
-            const tojdorName = (first && first.name) || cur.champion || "";
+          const tcInput = document.getElementById("adminCrownTimeInput");
+          const cur = readCrown();
+          const first = getFirstPlacePlayer();
+          const nextTc = (tcInput && String(tcInput.value || "").trim()) || cur.timeControl || getActiveTimeControl();
+          const { startTime, endTime } = extractStartAndEndTimes();
+          const checkedChallengers = collectCheckedChallengers();
+          const tojdorNick = (first && first.name) || cur.champion || "";
+
+          writeCrownTourMeta({
+            active: true,
+            title: getTourTitle(),
+            timeControl: nextTc,
+            startTime,
+            endTime,
+            tojdor: tojdorNick,
+            challengers: checkedChallengers,
+            updatedAt: Date.now()
+          });
+
+          writeCrown({
+            champion: first && first.cleanName ? first.cleanName : cur.champion,
+            timeControl: nextTc
+          });
+
+          lastBannerHtml = "";
+          setTimeout(() => {
+            const afterFirst = getFirstPlacePlayer();
+            const latest = readCrown();
+            const latestMeta = readCrownTourMeta() || {};
+            const latestChallengers = collectCheckedChallengers();
+
+            if (afterFirst && afterFirst.cleanName) {
+              writeCrown({
+                champion: afterFirst.cleanName,
+                timeControl: nextTc || latest.timeControl
+              });
+            }
 
             writeCrownTourMeta({
-              active: true,
-              title: tourTitle,
-              timeControl: nextTc,
-              startTime: startVal,
-              endTime: endVal,
-              tojdor: tojdorName,
-              challengers: selectedNicks,
-              updatedAt: Date.now()
+              ...latestMeta,
+              tojdor: (afterFirst && afterFirst.name) || latestMeta.tojdor || "",
+              challengers: latestChallengers.length ? latestChallengers : latestMeta.challengers || []
             });
 
-            writeCrown({
-              champion: first && first.cleanName ? first.cleanName : cur.champion,
-              timeControl: nextTc
-            });
-
-            setTimeout(() => {
-              const afterFirst = getFirstPlacePlayer();
-              const latest = readCrown();
-              const latestMeta = readCrownTourMeta() || {};
-              const latestSelected = getSelectedChallengerNicks();
-              if (afterFirst && afterFirst.cleanName) {
-                writeCrown({
-                  champion: afterFirst.cleanName,
-                  timeControl: nextTc || latest.timeControl
-                });
-                writeCrownTourMeta({
-                  ...latestMeta,
-                  tojdor: afterFirst.name,
-                  challengers: latestSelected.length ? latestSelected : latestMeta.challengers || []
-                });
-              }
-              chk.checked = false;
-              lastBannerHtml = "";
-              scheduleBadgeSync();
-            }, 250);
-          }
+            chk.checked = false;
+            lastBannerHtml = "";
+            scheduleSync();
+          }, 250);
         } catch (_) {}
       });
     }
 
-    const saveTimeBtn = Array.from(document.querySelectorAll("button")).find((b) =>
+    const saveBtn = Array.from(document.querySelectorAll("button")).find((b) =>
       /vaqtini\s*saqlash|tugash\s*vaqt/i.test((b.textContent || "").trim())
     );
-    if (saveTimeBtn && saveTimeBtn.dataset.synergyChampSaveBound !== "1") {
-      saveTimeBtn.dataset.synergyChampSaveBound = "1";
-      saveTimeBtn.addEventListener("click", handleSaveTimeTriggered);
+    if (saveBtn && saveBtn.dataset.synergySaveBound !== "1") {
+      saveBtn.dataset.synergySaveBound = "1";
+      saveBtn.addEventListener("click", handleSaveTimeTriggered);
     }
   }
 
@@ -3024,27 +3054,25 @@ function updatePresenceCountsFromState(stateObj) {
     }
     if (e.target && e.target.closest && e.target.closest("a, button")) {
       setTimeout(() => {
-        bindAdminControls();
-        scheduleBadgeSync();
-      }, 100);
+        bindAdminUi();
+        scheduleSync();
+      }, 120);
     }
   });
 
   window.addEventListener("hashchange", () => {
+    lastBannerHtml = "";
+    lastProfileHtml = "";
     setTimeout(() => {
-      bindAdminControls();
-      scheduleBadgeSync();
-    }, 80);
+      bindAdminUi();
+      scheduleSync();
+    }, 100);
   });
 
   function boot() {
-    bindAdminControls();
+    bindAdminUi();
     pullFromCloudOnce();
-    applyBadgesNow();
-    setInterval(() => {
-      bindAdminControls();
-      scheduleBadgeSync();
-    }, 6000);
+    syncAllNow();
   }
 
   if (document.readyState === "loading") {
