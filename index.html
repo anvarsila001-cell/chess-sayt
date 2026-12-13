@@ -2074,8 +2074,8 @@ function updatePresenceCountsFromState(stateObj) {
           champion: typeof data.classic_crown.champion === "string" ? data.classic_crown.champion : "",
           timeControl: typeof data.classic_crown.timeControl === "string" ? data.classic_crown.timeControl : ""
         }));
-        if (data.classic_crown.currentChampion) {
-          setStore(CURRENT_CHAMP_KEY, String(data.classic_crown.currentChampion));
+        if (typeof data.classic_crown.currentChampion === "string") {
+          setStore(CURRENT_CHAMP_KEY, cleanName(data.classic_crown.currentChampion));
         }
       }
       if (data.champion_history && typeof data.champion_history === "object") {
@@ -2464,8 +2464,17 @@ function updatePresenceCountsFromState(stateObj) {
 
       const crown = readCrown();
       const activeCrownOwner = cleanName(crown.champion);
-      const activeChampTagOwner = readCurrentChampion();
+      let activeChampTagOwner = readCurrentChampion();
       const hist = readChampHistory();
+
+      // Agar avvaldan tarixda chempion bor bo'lsa va currentChampion bo'sh bo'lsa, oxirgisini olamiz
+      if (!activeChampTagOwner) {
+        const histKeys = Object.keys(hist).filter((k) => Array.isArray(hist[k]) && hist[k].length > 0);
+        if (histKeys.length > 0) {
+          activeChampTagOwner = cleanName(histKeys[0]);
+          setStore(CURRENT_CHAMP_KEY, activeChampTagOwner);
+        }
+      }
 
       const rows = getTablePlayerRows();
       rows.forEach((tr) => {
