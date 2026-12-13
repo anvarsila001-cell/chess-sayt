@@ -907,4 +907,474 @@ setInterval(async()=>{
     await loadMatches();render();
   }
 },3000);
+  <!-- AAA CHESSLEAGUE: ONLINE STATUS, CHALLENGES & LIVE CHESS -->
+<div id="aaa-live-bar" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 14px;margin:10px;border-radius:10px;background:rgba(20,18,14,0.92);border:1px solid rgba(212,175,55,0.35);color:#f3e7c3;font-size:13px;z-index:50;">
+  <div id="aaa-my-status">⏳ Holat aniqlanmoqda...</div>
+  <div id="aaa-online-counter" style="font-weight:600;color:#ffd54f;">🟢 Online: 0 ta</div>
+</div>
+
+<div id="aaa-challenge-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.72);z-index:9999;align-items:center;justify-content:center;padding:16px;">
+  <div style="max-width:380px;width:100%;background:#15120d;border:1px solid #d4af37;border-radius:14px;padding:20px;color:#fff;box-shadow:0 12px 40px rgba(0,0,0,0.6);">
+    <div style="font-size:17px;font-weight:700;color:#ffd54f;margin-bottom:8px;">⚔️ O‘yin taklifi!</div>
+    <div id="aaa-challenge-text" style="font-size:14px;line-height:1.5;margin-bottom:16px;"></div>
+    <div style="display:flex;gap:10px;justify-content:flex-end;">
+      <button id="aaa-decline-btn" type="button" style="padding:8px 14px;border-radius:8px;border:1px solid #666;background:#262119;color:#eee;cursor:pointer;">Rad etish</button>
+      <button id="aaa-accept-btn" type="button" style="padding:8px 16px;border-radius:8px;border:none;background:#d4af37;color:#111;font-weight:700;cursor:pointer;">Qabul qilish</button>
+    </div>
+  </div>
+</div>
+
+<div id="aaa-live-game-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:10000;align-items:center;justify-content:center;padding:12px;overflow:auto;">
+  <div style="max-width:480px;width:100%;background:#14110c;border:1px solid #d4af37;border-radius:16px;padding:18px;color:#fff;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <strong id="aaa-game-title" style="color:#ffd54f;font-size:15px;">♟️ Jonli partiya</strong>
+      <button id="aaa-close-game-btn" type="button" style="padding:4px 10px;border-radius:6px;border:1px solid #555;background:#221d15;color:#fff;cursor:pointer;">Yopish</button>
+    </div>
+    <div id="aaa-game-info" style="font-size:12px;color:#ddd;margin-bottom:10px;"></div>
+    <div id="aaa-board" style="display:grid;grid-template-columns:repeat(8,1fr);width:100%;aspect-ratio:1/1;border:2px solid #d4af37;border-radius:6px;overflow:hidden;user-select:none;"></div>
+    <div id="aaa-game-status" style="margin-top:10px;font-size:13px;font-weight:600;color:#ffd54f;text-align:center;"></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const ONLINE_WINDOW_MS = 35000;
+  const HEARTBEAT_MS = 15000;
+  const PIECE_UNICODE = {
+    wK: "♔", wQ: "♕", wR: "♖", wB: "♗", wN: "♘", wP: "♙",
+    bK: "♚", bQ: "♛", bR: "♜", bB: "♝", bN: "♞", bP: "♟"
+  };
+
+  let allPlayers = [];
+  let currentUser = null;
+  let activeChallenge = null;
+  let activeGame = null;
+  let selectedSquare = null;
+  let chessEngine = typeof window.Chess === "function" ? new window.Chess() : null;
+
+  function getSb() {
+    return window.supabaseClient || window.sb || window.supabase || null;
+  }
+
+  function detectCurrentUser() {
+    const candidates = [
+      window.currentUser, window.me, window.activeUser, window.loggedInUser,
+      localStorage.getItem("aaa_user"), localStorage.getItem("username"), localStorage.getItem("chess_user")
+    ];
+    for (const c of candidates) {
+      if (!c) continue;
+      if (typeof c === "string" && c.trim()) return c.trim();
+      if (typeof c === "object") {
+        const val = c.u || c.username || c.user || c.name || c.email;
+        if (val) return String(val).trim();
+      }
+    }
+    return null;
+  }
+
+  function isOnline(player) {
+    if (!player || !player.last_seen) return false;
+    const t = new Date(player.last_seen).getTime();
+    return !Number.isNaN(t) && (Date.now() - t) <= ONLINE_WINDOW_MS;
+  }
+
+  function renderStatusBar() {
+    const myEl = document.getElementById("aaa-my-status");
+    const cntEl = document.getElementById("aaa-online-counter");
+    const onlineList = allPlayers.filter(isOnline);
+
+    if (cntEl) {
+      cntEl.textContent = "🟢 Online: " + onlineList.length + " ta";
+    }
+    if (myEl) {
+      if (currentUser) {
+        myEl.innerHTML = 'Siz: <strong style="color:#4ade80;">🟢 Online</strong> (' + escapeHtml(currentUser) + ')';
+      } else {
+        myEl.innerHTML = 'Holat: <span style="color:#facc15;">⚪ Mehmon (login kirilmagan)</span>';
+      }
+    }
+  }
+
+  function escapeHtml(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  async function sendHeartbeat() {
+    currentUser = detectCurrentUser() || currentUser;
+    const sb = getSb();
+    if (!sb || !currentUser || typeof sb.from !== "function") {
+      renderStatusBar();
+      return;
+    }
+    try {
+      await sb.from("players").update({ last_seen: new Date().toISOString() }).eq("u", currentUser);
+    } catch (_) {}
+    renderStatusBar();
+  }
+
+  async function refreshPlayers() {
+    const sb = getSb();
+    if (!sb || typeof sb.from !== "function") return;
+    try {
+      const { data, error } = await sb.from("players").select("*");
+      if (!error && Array.isArray(data)) {
+        allPlayers = data;
+        renderStatusBar();
+        decoratePlayersUI();
+      }
+    } catch (_) {}
+  }
+
+  function decoratePlayersUI() {
+    const byKey = new Map();
+    allPlayers.forEach((p) => {
+      const keys = [p.u, p.username, p.name].filter(Boolean).map((x) => String(x).toLowerCase());
+      keys.forEach((k) => byKey.set(k, p));
+    });
+
+    const nodes = document.querySelectorAll("tr, li, .player-row, .player-card, [data-player], [data-user]");
+    nodes.forEach((el) => {
+      if (el.closest("#aaa-live-bar, #aaa-challenge-modal, #aaa-live-game-modal")) return;
+      const text = (el.textContent || "").toLowerCase();
+      let matched = null;
+      for (const [k, p] of byKey.entries()) {
+        if (k.length >= 2 && text.includes(k)) {
+          matched = p;
+          break;
+        }
+      }
+      if (!matched) return;
+
+      const uname = matched.u || matched.username || matched.name;
+      const online = isOnline(matched);
+
+      let badge = el.querySelector(".aaa-online-badge");
+      if (!badge) {
+        badge = document.createElement("span");
+        badge.className = "aaa-online-badge";
+        badge.style.cssText = "margin-left:8px;font-size:12px;font-weight:600;";
+        el.appendChild(badge);
+      }
+      badge.textContent = online ? "🟢 Online" : "⚪ Offline";
+      badge.style.color = online ? "#4ade80" : "#9ca3af";
+
+      let btn = el.querySelector(".aaa-challenge-btn");
+      if (online && currentUser && uname && String(uname).toLowerCase() !== String(currentUser).toLowerCase()) {
+        if (!btn) {
+          btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "aaa-challenge-btn";
+          btn.textContent = "⚔️ Taklif";
+          btn.style.cssText = "margin-left:8px;padding:3px 9px;border-radius:6px;border:1px solid #d4af37;background:#261f12;color:#ffd54f;font-size:12px;cursor:pointer;";
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            sendChallenge(uname);
+          });
+          el.appendChild(btn);
+        }
+      } else if (btn) {
+        btn.remove();
+      }
+    });
+  }
+
+  async function sendChallenge(targetUser) {
+    currentUser = detectCurrentUser() || currentUser;
+    if (!currentUser) {
+      alert("O‘yinga taklif yuborish uchun avval tizimga kiring.");
+      return;
+    }
+    const sb = getSb();
+    if (!sb) return;
+
+    const tc = prompt("Vaqt nazoratini kiriting (masalan: 5+0, 3+0, 10+0):", "5+0") || "5+0";
+    const { error } = await sb.from("challenges").insert({
+      from_user: currentUser,
+      to_user: targetUser,
+      time_control: tc.trim(),
+      status: "pending"
+    });
+
+    if (error) {
+      alert("Taklif yuborishda xato: " + error.message);
+    } else {
+      alert(targetUser + " ga (" + tc.trim() + ") o‘yin taklifi yuborildi!");
+    }
+  }
+
+  function showChallengeModal(ch) {
+    activeChallenge = ch;
+    const modal = document.getElementById("aaa-challenge-modal");
+    const txt = document.getElementById("aaa-challenge-text");
+    if (!modal || !txt) return;
+    txt.innerHTML = "<strong>" + escapeHtml(ch.from_user) + "</strong> sizni <strong>" + escapeHtml(ch.time_control || "5+0") + "</strong> formatidagi partiyaga chaqirmoqda.";
+    modal.style.display = "flex";
+  }
+
+  function hideChallengeModal() {
+    activeChallenge = null;
+    const modal = document.getElementById("aaa-challenge-modal");
+    if (modal) modal.style.display = "none";
+  }
+
+  async function respondChallenge(accept) {
+    if (!activeChallenge) return;
+    const sb = getSb();
+    const ch = activeChallenge;
+    hideChallengeModal();
+    if (!sb) return;
+
+    if (!accept) {
+      await sb.from("challenges").update({ status: "declined" }).eq("id", ch.id);
+      return;
+    }
+
+    const { data: game, error: gErr } = await sb.from("live_games").insert({
+      white_player: ch.from_user,
+      black_player: ch.to_user,
+      time_control: ch.time_control || "5+0",
+      status: "active"
+    }).select().single();
+
+    if (gErr || !game) {
+      alert("Jonli o‘yin yaratishda xato: " + (gErr ? gErr.message : ""));
+      return;
+    }
+
+    await sb.from("challenges").update({ status: "accepted", game_id: game.id }).eq("id", ch.id);
+    openLiveGame(game);
+  }
+
+  function openLiveGame(game) {
+    activeGame = game;
+    selectedSquare = null;
+    if (chessEngine && game.fen) {
+      try { chessEngine.load(game.fen); } catch (_) {}
+    }
+    const modal = document.getElementById("aaa-live-game-modal");
+    if (modal) modal.style.display = "flex";
+    renderLiveBoard();
+  }
+
+  function fenToBoard(fen) {
+    const board = Array.from({ length: 8 }, () => Array(8).fill(null));
+    const placement = (fen || "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR").split(" ")[0];
+    const rows = placement.split("/");
+    for (let r = 0; r < 8; r++) {
+      let c = 0;
+      for (const ch of (rows[r] || "")) {
+        if (ch >= "1" && ch <= "8") {
+          c += parseInt(ch, 10);
+        } else {
+          const color = ch === ch.toUpperCase() ? "w" : "b";
+          const code = color + ch.toUpperCase();
+          if (r < 8 && c < 8) board[r][c] = code;
+          c++;
+        }
+      }
+    }
+    return board;
+  }
+
+  function coordsToAlg(r, c) {
+    return "abcdefgh"[c] + (8 - r);
+  }
+
+  function renderLiveBoard() {
+    if (!activeGame) return;
+    const titleEl = document.getElementById("aaa-game-title");
+    const infoEl = document.getElementById("aaa-game-info");
+    const statusEl = document.getElementById("aaa-game-status");
+    const boardEl = document.getElementById("aaa-board");
+    if (!boardEl) return;
+
+    const myColor = String(activeGame.white_player).toLowerCase() === String(currentUser).toLowerCase()
+      ? "w"
+      : (String(activeGame.black_player).toLowerCase() === String(currentUser).toLowerCase() ? "b" : "spectator");
+
+    if (titleEl) {
+      titleEl.textContent = "♟️ " + activeGame.white_player + " vs " + activeGame.black_player + " (" + (activeGame.time_control || "5+0") + ")";
+    }
+    if (infoEl) {
+      const roleText = myColor === "w" ? "Siz: Oqlar" : (myColor === "b" ? "Siz: Qoralar" : "Tomoshabin");
+      infoEl.textContent = roleText + " • Navbat: " + (activeGame.turn === "w" ? "Oqlar" : "Qoralar");
+    }
+    if (statusEl) {
+      statusEl.textContent = activeGame.status === "finished"
+        ? "O‘yin yakunlandi. G‘olib: " + (activeGame.winner || "Durang")
+        : (activeGame.turn === myColor ? "Sizning yurisgingiz!" : "Raqib yurishi kutilmoqda...");
+    }
+
+    const matrix = fenToBoard(activeGame.fen);
+    boardEl.innerHTML = "";
+    const flip = myColor === "b";
+
+    for (let vr = 0; vr < 8; vr++) {
+      for (let vc = 0; vc < 8; vc++) {
+        const r = flip ? 7 - vr : vr;
+        const c = flip ? 7 - vc : vc;
+        const alg = coordsToAlg(r, c);
+        const piece = matrix[r][c];
+        const isLight = (r + c) % 2 === 0;
+        const isSel = selectedSquare === alg;
+
+        const sq = document.createElement("div");
+        sq.style.cssText = [
+          "display:flex",
+          "align-items:center",
+          "justify-content:center",
+          "font-size:clamp(22px,5vw,38px)",
+          "cursor:pointer",
+          "background:" + (isSel ? "#b58900" : (isLight ? "#f0d9b5" : "#b58863")),
+          "color:" + (piece && piece[0] === "w" ? "#fff" : "#111"),
+          "text-shadow:" + (piece && piece[0] === "w" ? "0 1px 2px rgba(0,0,0,0.85)" : "none")
+        ].join(";");
+        sq.textContent = piece ? (PIECE_UNICODE[piece] || "") : "";
+
+        sq.addEventListener("click", () => handleSquareClick(alg, piece, myColor));
+        boardEl.appendChild(sq);
+      }
+    }
+  }
+
+  async function handleSquareClick(alg, piece, myColor) {
+    if (!activeGame || activeGame.status !== "active") return;
+    if (myColor !== "w" && myColor !== "b") return;
+    if (activeGame.turn !== myColor) return;
+
+    if (!selectedSquare) {
+      if (piece && piece[0] === myColor) {
+        selectedSquare = alg;
+        renderLiveBoard();
+      }
+      return;
+    }
+
+    if (selectedSquare === alg) {
+      selectedSquare = null;
+      renderLiveBoard();
+      return;
+    }
+
+    const fromSq = selectedSquare;
+    selectedSquare = null;
+
+    let nextFen = activeGame.fen;
+    let nextTurn = activeGame.turn === "w" ? "b" : "w";
+
+    if (chessEngine) {
+      try {
+        chessEngine.load(activeGame.fen);
+        const move = chessEngine.move({ from: fromSq, to: alg, promotion: "q" });
+        if (!move) {
+          renderLiveBoard();
+          return;
+        }
+        nextFen = chessEngine.fen();
+        nextTurn = chessEngine.turn();
+      } catch (_) {
+        renderLiveBoard();
+        return;
+      }
+    } else {
+      const matrix = fenToBoard(activeGame.fen);
+      const fc = "abcdefgh".indexOf(fromSq[0]);
+      const fr = 8 - parseInt(fromSq[1], 10);
+      const tc = "abcdefgh".indexOf(alg[0]);
+      const tr = 8 - parseInt(alg[1], 10);
+      const moving = matrix[fr][fc];
+      if (!moving) { renderLiveBoard(); return; }
+      matrix[tr][tc] = moving;
+      matrix[fr][fc] = null;
+      const rows = matrix.map((row) => {
+        let out = "", empty = 0;
+        for (const cell of row) {
+          if (!cell) empty++;
+          else {
+            if (empty) { out += empty; empty = 0; }
+            const ch = cell[1];
+            out += cell[0] === "w" ? ch.toUpperCase() : ch.toLowerCase();
+          }
+        }
+        if (empty) out += empty;
+        return out;
+      });
+      nextFen = rows.join("/") + " " + nextTurn + " - - 0 1";
+    }
+
+    const sb = getSb();
+    if (sb) {
+      const { data, error } = await sb.from("live_games").update({
+        fen: nextFen,
+        turn: nextTurn,
+        updated_at: new Date().toISOString()
+      }).eq("id", activeGame.id).select().single();
+      if (!error && data) {
+        activeGame = data;
+        renderLiveBoard();
+      }
+    }
+  }
+
+  function setupRealtime() {
+    const sb = getSb();
+    if (!sb || typeof sb.channel !== "function") return;
+
+    sb.channel("aaa-realtime-hub")
+      .on("postgres_changes", { event: "*", schema: "public", table: "players" }, () => {
+        refreshPlayers();
+      })
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "challenges" }, (payload) => {
+        const ch = payload.new;
+        currentUser = detectCurrentUser() || currentUser;
+        if (ch && ch.status === "pending" && currentUser && String(ch.to_user).toLowerCase() === String(currentUser).toLowerCase()) {
+          showChallengeModal(ch);
+        }
+      })
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "challenges" }, (payload) => {
+        const ch = payload.new;
+        currentUser = detectCurrentUser() || currentUser;
+        if (ch && ch.status === "accepted" && ch.game_id && currentUser && String(ch.from_user).toLowerCase() === String(currentUser).toLowerCase()) {
+          sb.from("live_games").select("*").eq("id", ch.game_id).single().then(({ data }) => {
+            if (data) openLiveGame(data);
+          });
+        }
+      })
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "live_games" }, (payload) => {
+        const g = payload.new;
+        if (activeGame && g && g.id === activeGame.id) {
+          activeGame = g;
+          selectedSquare = null;
+          renderLiveBoard();
+        }
+      })
+      .subscribe();
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    currentUser = detectCurrentUser();
+    document.getElementById("aaa-decline-btn")?.addEventListener("click", () => respondChallenge(false));
+    document.getElementById("aaa-accept-btn")?.addEventListener("click", () => respondChallenge(true));
+    document.getElementById("aaa-close-game-btn")?.addEventListener("click", () => {
+      activeGame = null;
+      const m = document.getElementById("aaa-live-game-modal");
+      if (m) m.style.display = "none";
+    });
+
+    sendHeartbeat();
+    refreshPlayers();
+    setupRealtime();
+
+    setInterval(sendHeartbeat, HEARTBEAT_MS);
+    setInterval(() => {
+      currentUser = detectCurrentUser() || currentUser;
+      renderStatusBar();
+      decoratePlayersUI();
+    }, 5000);
+  });
+})();
 </script></body></html>
