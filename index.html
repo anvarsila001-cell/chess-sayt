@@ -907,29 +907,7 @@ setInterval(async()=>{
     await loadMatches();render();
   }
 },3000);
- 
-<div id="aaa-challenge-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.72);z-index:9999;align-items:center;justify-content:center;padding:16px;">
-  <div style="max-width:380px;width:100%;background:#15120d;border:1px solid #d4af37;border-radius:14px;padding:20px;color:#fff;">
-    <div style="font-size:17px;font-weight:700;color:#ffd54f;margin-bottom:8px;">⚔️ O‘yin taklifi!</div>
-    <div id="aaa-challenge-text" style="font-size:14px;line-height:1.5;margin-bottom:16px;"></div>
-    <div style="display:flex;gap:10px;justify-content:flex-end;">
-      <button id="aaa-decline-btn" type="button" style="padding:8px 14px;border-radius:8px;border:1px solid #666;background:#262119;color:#eee;cursor:pointer;">Rad etish</button>
-      <button id="aaa-accept-btn" type="button" style="padding:8px 16px;border-radius:8px;border:none;background:#d4af37;color:#111;font-weight:700;cursor:pointer;">Qabul qilish</button>
-    </div>
-  </div>
-</div>
-
-<div id="aaa-live-game-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:10000;align-items:center;justify-content:center;padding:12px;overflow:auto;">
-  <div style="max-width:460px;width:100%;background:#14110c;border:1px solid #d4af37;border-radius:16px;padding:18px;color:#fff;">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-      <strong id="aaa-game-title" style="color:#ffd54f;font-size:15px;">♟️ Jonli partiya</strong>
-      <button id="aaa-close-game-btn" type="button" style="padding:4px 10px;border-radius:6px;border:1px solid #555;background:#221d15;color:#fff;cursor:pointer;">Yopish</button>
-    </div>
-    <div id="aaa-game-info" style="font-size:12px;color:#ddd;margin-bottom:10px;"></div>
-    <div id="aaa-board" style="display:grid;grid-template-columns:repeat(8,1fr);width:100%;aspect-ratio:1/1;border:2px solid #d4af37;border-radius:6px;overflow:hidden;user-select:none;"></div>
-    <div id="aaa-game-status" style="margin-top:10px;font-size:13px;font-weight:600;color:#ffd54f;text-align:center;"></div>
-  </div>
-</div>
+ </script>
 
 <!-- 2. JS QISMI (Qotirmaydigan yengil versiya) -->
 <script>
@@ -1368,5 +1346,27 @@ function renderStatusBar() {
   <span id="aaa-my-status">⚪ Mehmon</span>
   <span style="opacity:0.4;">|</span>
   <span id="aaa-online-counter" style="font-weight:700;color:#ffd54f;">🟢 0</span>
+</div>
+  <div id="aaa-challenge-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.72);z-index:9999;align-items:center;justify-content:center;padding:16px;">
+  <div style="max-width:380px;width:100%;background:#15120d;border:1px solid #d4af37;border-radius:14px;padding:20px;color:#fff;">
+    <div style="font-size:17px;font-weight:700;color:#ffd54f;margin-bottom:8px;">⚔️ O‘yin taklifi!</div>
+    <div id="aaa-challenge-text" style="font-size:14px;line-height:1.5;margin-bottom:16px;"></div>
+    <div style="display:flex;gap:10px;justify-content:flex-end;">
+      <button id="aaa-decline-btn" type="button" style="padding:8px 14px;border-radius:8px;border:1px solid #666;background:#262119;color:#eee;cursor:pointer;">Rad etish</button>
+      <button id="aaa-accept-btn" type="button" style="padding:8px 16px;border-radius:8px;border:none;background:#d4af37;color:#111;font-weight:700;cursor:pointer;">Qabul qilish</button>
+    </div>
+  </div>
+</div>
+
+<div id="aaa-live-game-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:10000;align-items:center;justify-content:center;padding:12px;overflow:auto;">
+  <div style="max-width:460px;width:100%;background:#14110c;border:1px solid #d4af37;border-radius:16px;padding:18px;color:#fff;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <strong id="aaa-game-title" style="color:#ffd54f;font-size:15px;">♟️ Jonli partiya</strong>
+      <button id="aaa-close-game-btn" type="button" style="padding:4px 10px;border-radius:6px;border:1px solid #555;background:#221d15;color:#fff;cursor:pointer;">Yopish</button>
+    </div>
+    <div id="aaa-game-info" style="font-size:12px;color:#ddd;margin-bottom:10px;"></div>
+    <div id="aaa-board" style="display:grid;grid-template-columns:repeat(8,1fr);width:100%;aspect-ratio:1/1;border:2px solid #d4af37;border-radius:6px;overflow:hidden;user-select:none;"></div>
+    <div id="aaa-game-status" style="margin-top:10px;font-size:13px;font-weight:600;color:#ffd54f;text-align:center;"></div>
+  </div>
 </div>
 </body></html>
