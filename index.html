@@ -1836,16 +1836,25 @@ function updatePresenceCountsFromState(stateObj) {
   function injectAdminCheckbox() {
     if (document.getElementById("synergyIsCrownCheckbox")) return;
 
-    const buttons = [...document.querySelectorAll("button")];
-    const createBtn = buttons.find((b) =>
-      /turnir\s*(qo'?sh|yarat|och|tuz)|create\s*tournament/i.test((b.textContent || "").trim())
-    );
-    if (!createBtn) return;
+    const allEls = [...document.querySelectorAll("button, input[type='submit'], a, div, span, h1, h2, h3, h4")];
+    const createBtn = allEls.find((el) => {
+      if (el.children.length > 2) return false;
+      const t = (el.textContent || "").trim();
+      return /^(turnir\s*(qo'?sh|yarat|och|tuz)|create\s*tournament)$/i.test(t);
+    });
+
+    const sectionHeading = allEls.find((el) => {
+      if (el.children.length > 1) return false;
+      return /yangi\s*turnir\s*qo'?sh/i.test((el.textContent || "").trim());
+    });
+
+    const targetEl = createBtn || sectionHeading;
+    if (!targetEl || !targetEl.parentNode) return;
 
     const label = document.createElement("label");
+    label.id = "synergyCrownCheckboxLabel";
     label.className = "synergy-crown-checkbox-wrap";
-    label.style.margin = "0";
-    label.style.height = createBtn.offsetHeight ? createBtn.offsetHeight + "px" : "auto";
+    label.style.margin = "10px 0";
 
     const input = document.createElement("input");
     input.type = "checkbox";
@@ -1859,18 +1868,11 @@ function updatePresenceCountsFromState(stateObj) {
     label.appendChild(input);
     label.appendChild(span);
 
-    // Tugma bilan bir qatorda chiroyli turishi uchun o'ram yaratamiz
-    const row = document.createElement("div");
-    row.style.display = "flex";
-    row.style.alignItems = "center";
-    row.style.flexWrap = "wrap";
-    row.style.gap = "12px";
-    row.style.marginTop = "12px";
-
-    createBtn.style.marginTop = "0";
-    createBtn.parentNode.insertBefore(row, createBtn);
-    row.appendChild(createBtn);
-    row.appendChild(label);
+    if (createBtn) {
+      createBtn.insertAdjacentElement("beforebegin", label);
+    } else if (sectionHeading) {
+      sectionHeading.insertAdjacentElement("afterend", label);
+    }
   }
   function injectFilterBar() {
     if (document.getElementById("synergyCrownFilterBar")) return;
