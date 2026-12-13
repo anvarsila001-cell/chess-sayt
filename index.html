@@ -2014,31 +2014,31 @@ function updatePresenceCountsFromState(stateObj) {
 </script>
 <script>
 (() => {
-  const STORAGE_KEY = "synergyCrownByTc_v1";
-  const STYLE_ID = "synergyCrownCleanStyle";
-  const memoryStore = {};
+  const CROWN_KEY = "synergyClassicCrown_v1";
+  const STYLE_ID = "synergyClassicCrownStyle";
+  const mem = {};
 
-  function safeGetItem(key) {
+  function getStore(k) {
     try {
-      return window.localStorage.getItem(key);
+      return window.localStorage.getItem(k);
     } catch (_) {
-      return Object.prototype.hasOwnProperty.call(memoryStore, key) ? memoryStore[key] : null;
+      return Object.prototype.hasOwnProperty.call(mem, k) ? mem[k] : null;
     }
   }
 
-  function safeSetItem(key, val) {
+  function setStore(k, v) {
     try {
-      window.localStorage.setItem(key, val);
+      window.localStorage.setItem(k, v);
     } catch (_) {}
-    memoryStore[key] = val;
+    mem[k] = v;
   }
 
-  function injectStyles() {
+  function addStyle() {
     try {
       if (document.getElementById(STYLE_ID)) return;
-      const st = document.createElement("style");
-      st.id = STYLE_ID;
-      st.textContent = `
+      const s = document.createElement("style");
+      s.id = STYLE_ID;
+      s.textContent = `
         #adminCrownInline {
           display: inline-flex;
           align-items: center;
@@ -2080,7 +2080,7 @@ function updatePresenceCountsFromState(stateObj) {
           font-weight: 600;
           cursor: pointer;
         }
-        .synergy-tc-crown {
+        .synergy-crown-badge {
           display: inline-flex;
           align-items: center;
           margin-left: 6px;
@@ -2090,23 +2090,12 @@ function updatePresenceCountsFromState(stateObj) {
           pointer-events: none;
         }
       `;
-      (document.head || document.documentElement).appendChild(st);
+      (document.head || document.documentElement).appendChild(s);
     } catch (_) {}
   }
 
-  function normTcKey(raw) {
-    const s = String(raw || "").toLowerCase().trim();
-    if (!s) return "10+0";
-    const plusMatch = s.match(/(\d+)\s*\+\s*(\d+)/);
-    if (plusMatch) return `${plusMatch[1]}+${plusMatch[2]}`;
-    const minMatch = s.match(/(\d+)\s*min/);
-    if (minMatch) return `${minMatch[1]}+0`;
-    const cleaned = s.replace(/\s+/g, "").replace(/[^a-z0-9+_-]/g, "");
-    return cleaned || "10+0";
-  }
-
-  function normPlayerName(raw) {
-    return String(raw || "")
+  function cleanName(txt) {
+    return String(txt || "")
       .replace(/👑/g, "")
       .replace(/\s*\([^)]*\)\s*$/g, "")
       .replace(/\s+/g, " ")
@@ -2114,132 +2103,82 @@ function updatePresenceCountsFromState(stateObj) {
       .toLowerCase();
   }
 
-  function readState() {
+  function readCrown() {
     try {
-      const parsed = JSON.parse(safeGetItem(STORAGE_KEY) || "{}");
+      const d = JSON.parse(getStore(CROWN_KEY) || "{}");
       return {
-        champions: parsed && typeof parsed.champions === "object" && parsed.champions ? parsed.champions : {},
-        pendingTc: typeof parsed?.pendingTc === "string" ? parsed.pendingTc : ""
+        champion: typeof d.champion === "string" ? d.champion : "",
+        adminTime: typeof d.adminTime === "string" ? d.adminTime : ""
       };
     } catch (_) {
-      return { champions: {}, pendingTc: "" };
+      return { champion: "", adminTime: "" };
     }
   }
 
-  function writeState(state) {
-    safeSetItem(
-      STORAGE_KEY,
+  function writeCrown(data) {
+    setStore(
+      CROWN_KEY,
       JSON.stringify({
-        champions: state.champions || {},
-        pendingTc: state.pendingTc || ""
+        champion: data.champion || "",
+        adminTime: data.adminTime || ""
       })
     );
   }
 
-  function findTimeControlSelect() {
-    const selects = Array.from(document.querySelectorAll("select"));
-    if (!selects.length) return null;
-
-    const tcSelect = selects.find((s) =>
-      Array.from(s.options || []).some((o) =>
-        /rapid|blitz|bullet|classical|min|\+/i.test(`${o.textContent || ""} ${o.value || ""}`)
-      )
-    );
-    if (tcSelect) return tcSelect;
-
-    const endEl = document.getElementById("atour-end");
-    if (endEl) {
-      const near = selects.find(
-        (s) => (endEl.parentElement && endEl.parentElement.contains(s)) || (s.parentElement && s.parentElement.contains(endEl))
-      );
-      if (near) return near;
-    }
-    return selects[0];
+  function getAdminWrittenTime() {
+    const el = document.getElementById("atour-end") || document.getElementById("tend");
+    if (!el) return "";
+    return String(el.value || "").trim();
   }
 
-  function getSelectedSelectTcKey() {
-    const sel = findTimeControlSelect();
-    if (!sel) return "";
-    const opt = sel.options && sel.selectedIndex >= 0 ? sel.options[sel.selectedIndex] : null;
-    const raw = (opt && (opt.value || opt.textContent)) || sel.value || "";
-    return raw ? normTcKey(raw) : "";
-  }
-
-  function getActiveBoardTcKey() {
-    const activeTab = document.querySelector("button[data-tctab].on, .tog button.on, button[data-tctab].active");
-    if (activeTab) {
-      return normTcKey(activeTab.getAttribute("data-tctab") || activeTab.textContent || "");
-    }
-    const selKey = getSelectedSelectTcKey();
-    return selKey || "10+0";
-  }
-
-  function getFirstPlaceRowInfo() {
+  function getFirstPlacePlayer() {
     const rows = Array.from(document.querySelectorAll("table tbody tr, table tr")).filter(
       (tr) => tr.querySelectorAll("td").length >= 2
     );
 
     for (const tr of rows) {
-      const cells = Array.from(tr.querySelectorAll("td"));
-      const rankText = (cells[0]?.textContent || "").trim();
-      if (/^1\b/.test(rankText)) {
-        const targetEl = cells[1].querySelector("a") || cells[1].querySelector("span, strong, b") || cells[1];
-        const playerName = normPlayerName(targetEl.textContent);
-        return { tr, targetEl, playerName };
+      const tds = Array.from(tr.querySelectorAll("td"));
+      const rank = (tds[0]?.textContent || "").trim();
+      if (/^1\b/.test(rank)) {
+        const target = tds[1].querySelector("a") || tds[1].querySelector("span, strong, b") || tds[1];
+        return { target, name: cleanName(target.textContent) };
       }
     }
 
     if (rows[0]) {
-      const cells = Array.from(rows[0].querySelectorAll("td"));
-      if (cells[1]) {
-        const targetEl = cells[1].querySelector("a") || cells[1].querySelector("span, strong, b") || cells[1];
-        const playerName = normPlayerName(targetEl.textContent);
-        return { tr: rows[0], targetEl, playerName };
+      const tds = Array.from(rows[0].querySelectorAll("td"));
+      if (tds[1]) {
+        const target = tds[1].querySelector("a") || tds[1].querySelector("span, strong, b") || tds[1];
+        return { target, name: cleanName(target.textContent) };
       }
     }
 
     return null;
   }
 
-  function syncCrownsOnLeaderboard() {
+  function renderClassicCrown() {
     try {
-      const state = readState();
-      const activeTc = getActiveBoardTcKey();
-      const first = getFirstPlaceRowInfo();
+      const crown = readCrown();
+      const first = getFirstPlacePlayer();
+      const champ = cleanName(crown.champion);
 
-      // Agar admin bo'limida toj turniri qo'shilib, jadval keyinroq ochilgan bo'lsa,
-      // o'sha vaqt nazoratidagi 1-o'rindagi g'olibni shu vaqt nazoratiga biriktiramiz
-      if (state.pendingTc && first && first.playerName && activeTc === state.pendingTc) {
-        state.champions[state.pendingTc] = first.playerName;
-        state.pendingTc = "";
-        writeState(state);
-      }
-
-      const championForTc = normPlayerName(state.champions[activeTc] || "");
-
-      Array.from(document.querySelectorAll(".synergy-tc-crown")).forEach((el) => {
-        const shouldKeep =
-          first &&
-          first.targetEl &&
-          el.previousElementSibling === first.targetEl &&
-          championForTc &&
-          first.playerName === championForTc;
-        if (!shouldKeep) {
-          el.remove();
-        }
+      Array.from(document.querySelectorAll(".synergy-crown-badge")).forEach((b) => {
+        const ok = first && first.target && champ && first.name === champ && b.previousElementSibling === first.target;
+        if (!ok) b.remove();
       });
 
-      if (!first || !first.targetEl || !first.playerName || !championForTc) return;
+      if (!first || !first.target || !champ) return;
+      if (first.name !== champ) return;
 
-      if (first.playerName === championForTc) {
-        const next = first.targetEl.nextElementSibling;
-        if (!next || !next.classList.contains("synergy-tc-crown")) {
-          const badge = document.createElement("span");
-          badge.className = "synergy-tc-crown";
-          badge.title = `Tojdor (${activeTc})`;
-          badge.textContent = "👑";
-          first.targetEl.insertAdjacentElement("afterend", badge);
-        }
+      const next = first.target.nextElementSibling;
+      if (!next || !next.classList.contains("synergy-crown-badge")) {
+        const badge = document.createElement("span");
+        badge.className = "synergy-crown-badge";
+        badge.textContent = "👑";
+        badge.title = crown.adminTime ? `Tojdor (vaqt: ${crown.adminTime})` : "Tojdor";
+        first.target.insertAdjacentElement("afterend", badge);
+      } else if (crown.adminTime) {
+        next.title = `Tojdor (vaqt: ${crown.adminTime})`;
       }
     } catch (_) {}
   }
@@ -2263,47 +2202,44 @@ function updatePresenceCountsFromState(stateObj) {
     return cbs[0].parentElement;
   }
 
-  function bindCrownTournamentSubmit() {
+  function bindSubmit() {
     const addBtn = Array.from(document.querySelectorAll("button")).find((b) =>
       /turnir\s*qo/i.test((b.textContent || "").trim())
     );
-    if (!addBtn || addBtn.dataset.synergyCrownBound === "1") return;
-    addBtn.dataset.synergyCrownBound = "1";
+    if (!addBtn || addBtn.dataset.synergyClassicBound === "1") return;
+    addBtn.dataset.synergyClassicBound = "1";
 
     addBtn.addEventListener("click", () => {
       try {
-        const crownChk = document.getElementById("adminCrownCheckbox");
-        if (!crownChk || !crownChk.checked) return;
+        const chk = document.getElementById("adminCrownCheckbox");
+        if (!chk || !chk.checked) return;
 
-        const tcKey = getSelectedSelectTcKey() || getActiveBoardTcKey();
-        const state = readState();
-        state.pendingTc = tcKey;
-
-        const firstNow = getFirstPlaceRowInfo();
-        if (firstNow && firstNow.playerName && getActiveBoardTcKey() === tcKey) {
-          state.champions[tcKey] = firstNow.playerName;
-          state.pendingTc = "";
-        }
-        writeState(state);
+        const writtenTime = getAdminWrittenTime();
+        const cur = readCrown();
+        writeCrown({
+          champion: cur.champion,
+          adminTime: writtenTime || cur.adminTime
+        });
 
         setTimeout(() => {
-          const latest = readState();
-          const firstAfter = getFirstPlaceRowInfo();
-          if (firstAfter && firstAfter.playerName && getActiveBoardTcKey() === tcKey) {
-            latest.champions[tcKey] = firstAfter.playerName;
-            latest.pendingTc = "";
-            writeState(latest);
+          const first = getFirstPlacePlayer();
+          const latest = readCrown();
+          if (first && first.name) {
+            writeCrown({
+              champion: first.name,
+              adminTime: writtenTime || latest.adminTime
+            });
           }
-          crownChk.checked = false;
-          syncCrownsOnLeaderboard();
-        }, 500);
+          chk.checked = false;
+          renderClassicCrown();
+        }, 450);
       } catch (_) {}
     });
   }
 
-  function syncAdminUi() {
+  function tick() {
     try {
-      injectStyles();
+      addStyle();
 
       const endEl = document.getElementById("atour-end");
       if (endEl && !document.getElementById("adminCrownInline")) {
@@ -2352,30 +2288,21 @@ function updatePresenceCountsFromState(stateObj) {
         }
       }
 
-      bindCrownTournamentSubmit();
-      syncCrownsOnLeaderboard();
+      bindSubmit();
+      renderClassicCrown();
     } catch (_) {}
   }
 
   document.addEventListener("click", (e) => {
-    const target = e.target;
-    if (target && target.closest && target.closest("button[data-tctab], .tog button, a, button")) {
-      setTimeout(syncCrownsOnLeaderboard, 50);
+    if (e.target && e.target.closest && e.target.closest("a, button")) {
+      setTimeout(renderClassicCrown, 60);
     }
   });
 
-  document.addEventListener("change", (e) => {
-    if (e.target && e.target.tagName === "SELECT") {
-      setTimeout(syncCrownsOnLeaderboard, 50);
-    }
-  });
+  window.addEventListener("hashchange", () => setTimeout(tick, 80));
 
-  window.addEventListener("hashchange", () => {
-    setTimeout(syncAdminUi, 80);
-  });
-
-  syncAdminUi();
-  setInterval(syncAdminUi, 800);
+  tick();
+  setInterval(tick, 800);
 })();
 </script>
 </body></html>
