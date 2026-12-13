@@ -2014,16 +2014,19 @@ function updatePresenceCountsFromState(stateObj) {
 
   syncCards();
 })();
-</script>
-  setInterval(() => {
+<script>
+setInterval(() => {
   const endInput = document.getElementById("atour-end");
   if (!endInput || document.getElementById("synergyIsCrownCheckbox")) return;
-  endInput.insertAdjacentHTML(
+  const row = endInput.closest(".arow") || endInput;
+  row.insertAdjacentHTML(
     "afterend",
-    `<label style="display:inline-flex;align-items:center;gap:6px;color:#fbbf24;font-weight:700;cursor:pointer;padding:4px 8px;">
-      <input type="checkbox" id="synergyIsCrownCheckbox" style="accent-color:#fbbf24;cursor:pointer;">
-      <span>👑 Toj turniri</span>
-    </label>`
+    `<div style="margin-top:10px;width:100%;">
+      <label style="display:inline-flex;align-items:center;gap:8px;color:#fbbf24;font-weight:700;cursor:pointer;white-space:nowrap;">
+        <input type="checkbox" id="synergyIsCrownCheckbox" style="width:16px;height:16px;margin:0;accent-color:#fbbf24;cursor:pointer;">
+        <span>👑 Toj turniri</span>
+      </label>
+    </div>`
   );
 }, 1200);
 </script>
