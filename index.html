@@ -2016,6 +2016,7 @@ function updatePresenceCountsFromState(stateObj) {
 (() => {
   const CROWN_KEY = "synergyClassicCrown_v1";
   const CHAMP_HISTORY_KEY = "synergyChampionHistory_v1";
+  const PENDING_CHAMP_KEY = "synergyPendingChampion_v1";
   const STYLE_ID = "synergyChampionAndClassicStyle";
   const mem = {};
 
@@ -2218,6 +2219,23 @@ function updatePresenceCountsFromState(stateObj) {
     setStore(CHAMP_HISTORY_KEY, JSON.stringify(hist || {}));
   }
 
+  function readPendingChamp() {
+    try {
+      const p = JSON.parse(getStore(PENDING_CHAMP_KEY) || "null");
+      return p && typeof p === "object" ? p : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function writePendingChamp(p) {
+    if (!p) {
+      setStore(PENDING_CHAMP_KEY, "");
+    } else {
+      setStore(PENDING_CHAMP_KEY, JSON.stringify(p));
+    }
+  }
+
   function getActiveTimeControl() {
     const activeTab = document.querySelector("button[data-tctab].on, .tog button.on, button[data-tctab].active");
     if (activeTab) {
@@ -2260,7 +2278,7 @@ function updatePresenceCountsFromState(stateObj) {
 
   function recordChampionTitle(playerName, tcCode, pointsText) {
     const cleanPlayer = cleanName(playerName);
-    if (!cleanPlayer) return;
+    if (!cleanPlayer) return false;
 
     const code = normTcCode(tcCode);
     const hist = readChampHistory();
@@ -2282,11 +2300,11 @@ function updatePresenceCountsFromState(stateObj) {
       date: nowLabel
     };
 
-    // Bir xil vaqt nazoratidagi eng so'nggi chempionlik yozuvini yangilaymiz yoki qo'shamiz
     const filtered = list.filter((item) => !(item && item.tcCode === code && item.date === nowLabel));
     filtered.unshift(entry);
     hist[cleanPlayer] = filtered.slice(0, 30);
     writeChampHistory(hist);
+    return true;
   }
 
   function renderProfileChampionHistory() {
@@ -2337,8 +2355,20 @@ function updatePresenceCountsFromState(stateObj) {
 
   function syncCrownAndChampionBadges() {
     try {
-      const crown = readCrown();
       const first = getFirstPlacePlayer();
+      const pending = readPendingChamp();
+
+      // Agar avval "Turnir vaqtini saqlash" bosilgan bo'lsa va endi jadval ko'rinayotgan bo'lsa,
+      // 1-o'rindagi g'olibni Chempion qilib tarixga yozamiz
+      if (pending && first && first.name) {
+        const tcToRecord = getActiveTimeControl() || pending.tcCode || "10+0";
+        const recorded = recordChampionTitle(first.name, tcToRecord, first.points);
+        if (recorded) {
+          writePendingChamp(null);
+        }
+      }
+
+      const crown = readCrown();
       const champ = cleanName(crown.champion);
 
       if (champ && first && first.name && first.name !== champ) {
@@ -2349,8 +2379,6 @@ function updatePresenceCountsFromState(stateObj) {
       const activeChamp = cleanName(crown.champion);
       const hist = readChampHistory();
 
-      // Jadvaldagi barcha qatorlarda: agar o'yinchi tarixida Chempion unvoni bo'lsa,
-      // pastlasa ham uning ismi yonida kichik "🏆 Chempion" belgisi ko'rinib turadi
       const rows = getTablePlayerRows();
       rows.forEach((tr) => {
         const tds = Array.from(tr.querySelectorAll("td"));
@@ -2372,7 +2400,6 @@ function updatePresenceCountsFromState(stateObj) {
         }
       });
 
-      // Klassik toj (👑) faqat 1-o'rindagi amaldagi tojdor profili yonida
       Array.from(document.querySelectorAll(".synergy-crown-badge")).forEach((b) => {
         const keep =
           first &&
@@ -2424,7 +2451,6 @@ function updatePresenceCountsFromState(stateObj) {
   }
 
   function bindAdminActions() {
-    // 1. "Turnir qo'shish" tugmasi (klassik toj uchun)
     const addBtn = Array.from(document.querySelectorAll("button")).find((b) =>
       /turnir\s*qo/i.test((b.textContent || "").trim())
     );
@@ -2461,7 +2487,6 @@ function updatePresenceCountsFromState(stateObj) {
       });
     }
 
-    // 2. "Turnir vaqtini saqlash" tugmasi (4 vaqt nazorati bo'yicha 1-o'ringa Chempion unvoni + profil tarixi)
     const saveTimeBtn = Array.from(document.querySelectorAll("button")).find((b) =>
       /vaqtini\s*saqlash|tugash\s*vaqt/i.test((b.textContent || "").trim())
     );
@@ -2469,10 +2494,14 @@ function updatePresenceCountsFromState(stateObj) {
       saveTimeBtn.dataset.synergyChampSaveBound = "1";
       saveTimeBtn.addEventListener("click", () => {
         try {
-          const first = getFirstPlacePlayer();
           const activeTc = getActiveTimeControl();
+          const first = getFirstPlacePlayer();
           if (first && first.name) {
             recordChampionTitle(first.name, activeTc, first.points);
+            writePendingChamp(null);
+          } else {
+            // Jadval hozir ko'rinmayotgan bo'lsa, jadval ochilganda 1-o'rindagi o'yinchiga yozilishi uchun navbatga qo'yamiz
+            writePendingChamp({ tcCode: activeTc, at: Date.now() });
           }
           setTimeout(syncCrownAndChampionBadges, 250);
         } catch (_) {}
