@@ -2012,25 +2012,12 @@ function updatePresenceCountsFromState(stateObj) {
   syncCards();
 })();
 <script>
-setInterval(() => {
-  if (document.getElementById("synergyCrownWrap")) return;
-  const addBtn = [...document.querySelectorAll("button")].find(b =>
-    /turnir\s*qo/i.test((b.textContent || "").trim())
-  );
-  if (!addBtn) return;
-
-  const wrap = document.createElement("span");
-  wrap.id = "synergyCrownWrap";
-  wrap.style.cssText = "display:inline-flex;align-items:center;margin-right:10px;vertical-align:middle;flex-shrink:0;";
-
-  wrap.innerHTML = `
-    <label style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #fbbf24;border-radius:6px;background:rgba(251,191,36,0.12);color:#fbbf24;font-weight:700;font-size:13px;white-space:nowrap;cursor:pointer;">
-      <input type="checkbox" id="synergyIsCrownCheckbox" style="width:15px;height:15px;margin:0;accent-color:#fbbf24;cursor:pointer;">
-      <span>👑 Toj turniri</span>
-    </label>
-  `;
-
-  addBtn.insertAdjacentElement("beforebegin", wrap);
-}, 800);
+window.addEventListener("load", () => {
+  const box = document.createElement("div");
+  box.id = "synergyCrownWrap";
+  box.style.cssText = "position:fixed;bottom:18px;right:18px;z-index:999999;background:#141008;border:2px solid #fbbf24;border-radius:8px;padding:10px 14px;color:#fbbf24;font-weight:700;font-size:14px;";
+  box.innerHTML = `<label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin:0;"><input type="checkbox" id="synergyIsCrownCheckbox" style="width:16px;height:16px;accent-color:#fbbf24;"><span>👑 Toj turniri</span></label>`;
+  document.body.appendChild(box);
+});
 </script>
 </body></html>
