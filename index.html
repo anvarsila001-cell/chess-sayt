@@ -2014,79 +2014,99 @@ function updatePresenceCountsFromState(stateObj) {
 </script>
 <script>
 (() => {
-  const CROWN_STORAGE_KEY = "synergyCrownByTc_v1";
-  const styleId = "synergyCrownStableStyle";
+  const STORAGE_KEY = "synergyCrownByTc_v1";
+  const STYLE_ID = "synergyCrownCleanStyle";
+  const memoryStore = {};
 
-  if (!document.getElementById(styleId)) {
-    const st = document.createElement("style");
-    st.id = styleId;
-    st.textContent = `
-      #adminCrownInline {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        margin-left: 10px;
-        padding: 7px 11px;
-        border: 1px solid #fbbf24;
-        border-radius: 6px;
-        background: rgba(251, 191, 36, 0.12);
-        color: #fbbf24;
-        font-weight: 700;
-        font-size: 13px;
-        vertical-align: middle;
-        cursor: pointer;
-        white-space: nowrap;
-      }
-      #adminCrownInline input {
-        width: 15px;
-        height: 15px;
-        margin: 0;
-        accent-color: #fbbf24;
-        cursor: pointer;
-      }
-      .admin-players-collapsed > :not(.admin-players-toggle) {
-        display: none !important;
-      }
-      .admin-players-toggle {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        width: 100%;
-        padding: 8px 12px;
-        margin-bottom: 6px;
-        background: #0d0a04;
-        border: 1px solid rgba(251, 191, 36, 0.45);
-        border-radius: 6px;
-        color: #f5f5f4;
-        font-size: 13px;
-        font-weight: 600;
-        cursor: pointer;
-      }
-      .synergy-tc-crown {
-        display: inline-flex;
-        align-items: center;
-        margin-left: 6px;
-        font-size: 14px;
-        line-height: 1;
-        vertical-align: middle;
-        pointer-events: none;
-      }
-    `;
-    document.head.appendChild(st);
+  function safeGetItem(key) {
+    try {
+      return window.localStorage.getItem(key);
+    } catch (_) {
+      return Object.prototype.hasOwnProperty.call(memoryStore, key) ? memoryStore[key] : null;
+    }
+  }
+
+  function safeSetItem(key, val) {
+    try {
+      window.localStorage.setItem(key, val);
+    } catch (_) {}
+    memoryStore[key] = val;
+  }
+
+  function injectStyles() {
+    try {
+      if (document.getElementById(STYLE_ID)) return;
+      const st = document.createElement("style");
+      st.id = STYLE_ID;
+      st.textContent = `
+        #adminCrownInline {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          margin-left: 10px;
+          padding: 7px 11px;
+          border: 1px solid #fbbf24;
+          border-radius: 6px;
+          background: rgba(251, 191, 36, 0.12);
+          color: #fbbf24;
+          font-weight: 700;
+          font-size: 13px;
+          vertical-align: middle;
+          cursor: pointer;
+          white-space: nowrap;
+        }
+        #adminCrownInline input {
+          width: 15px;
+          height: 15px;
+          margin: 0;
+          accent-color: #fbbf24;
+          cursor: pointer;
+        }
+        .admin-players-collapsed > :not(.admin-players-toggle) {
+          display: none !important;
+        }
+        .admin-players-toggle {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          width: 100%;
+          padding: 8px 12px;
+          margin-bottom: 6px;
+          background: #0d0a04;
+          border: 1px solid rgba(251, 191, 36, 0.45);
+          border-radius: 6px;
+          color: #f5f5f4;
+          font-size: 13px;
+          font-weight: 600;
+          cursor: pointer;
+        }
+        .synergy-tc-crown {
+          display: inline-flex;
+          align-items: center;
+          margin-left: 6px;
+          font-size: 14px;
+          line-height: 1;
+          vertical-align: middle;
+          pointer-events: none;
+        }
+      `;
+      (document.head || document.documentElement).appendChild(st);
+    } catch (_) {}
   }
 
   function normTcKey(raw) {
-    const s = (raw || "").toLowerCase().trim();
-    if (!s) return "default";
-    const plusMatch = s.match(/(\d+\s*\+\s*\d+)/);
-    if (plusMatch) return plusMatch[1].replace(/\s+/g, "");
+    const s = String(raw || "").toLowerCase().trim();
+    if (!s) return "10+0";
+    const plusMatch = s.match(/(\d+)\s*\+\s*(\d+)/);
+    if (plusMatch) return `${plusMatch[1]}+${plusMatch[2]}`;
     const minMatch = s.match(/(\d+)\s*min/);
     if (minMatch) return `${minMatch[1]}+0`;
-    return s.replace(/\s+/g, "").replace(/[^a-z0-9+_-]/g, "") || "default";
+    const cleaned = s.replace(/\s+/g, "").replace(/[^a-z0-9+_-]/g, "");
+    return cleaned || "10+0";
   }
 
   function normPlayerName(raw) {
-    return (raw || "")
+    return String(raw || "")
       .replace(/👑/g, "")
       .replace(/\s*\([^)]*\)\s*$/g, "")
       .replace(/\s+/g, " ")
@@ -2094,75 +2114,85 @@ function updatePresenceCountsFromState(stateObj) {
       .toLowerCase();
   }
 
-  function readCrownMap() {
+  function readState() {
     try {
-      return JSON.parse(localStorage.getItem(CROWN_STORAGE_KEY) || "{}");
+      const parsed = JSON.parse(safeGetItem(STORAGE_KEY) || "{}");
+      return {
+        champions: parsed && typeof parsed.champions === "object" && parsed.champions ? parsed.champions : {},
+        pendingTc: typeof parsed?.pendingTc === "string" ? parsed.pendingTc : ""
+      };
     } catch (_) {
-      return {};
+      return { champions: {}, pendingTc: "" };
     }
   }
 
-  function writeCrownMap(map) {
-    try {
-      localStorage.setItem(CROWN_STORAGE_KEY, JSON.stringify(map));
-    } catch (_) {}
+  function writeState(state) {
+    safeSetItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        champions: state.champions || {},
+        pendingTc: state.pendingTc || ""
+      })
+    );
   }
 
   function findTimeControlSelect() {
-    const selects = [...document.querySelectorAll("select")];
+    const selects = Array.from(document.querySelectorAll("select"));
     if (!selects.length) return null;
 
-    const byOpts = selects.find((s) =>
-      [...s.options].some((o) => /rapid|blitz|bullet|classical|min|\+/i.test((o.textContent || "") + " " + (o.value || "")))
+    const tcSelect = selects.find((s) =>
+      Array.from(s.options || []).some((o) =>
+        /rapid|blitz|bullet|classical|min|\+/i.test(`${o.textContent || ""} ${o.value || ""}`)
+      )
     );
-    if (byOpts) return byOpts;
+    if (tcSelect) return tcSelect;
 
     const endEl = document.getElementById("atour-end");
     if (endEl) {
-      const near = selects.find((s) => endEl.parentElement?.contains(s) || s.parentElement?.contains(endEl));
+      const near = selects.find(
+        (s) => (endEl.parentElement && endEl.parentElement.contains(s)) || (s.parentElement && s.parentElement.contains(endEl))
+      );
       if (near) return near;
     }
     return selects[0];
   }
 
-  function getActiveBoardTimeControlKey() {
+  function getSelectedSelectTcKey() {
+    const sel = findTimeControlSelect();
+    if (!sel) return "";
+    const opt = sel.options && sel.selectedIndex >= 0 ? sel.options[sel.selectedIndex] : null;
+    const raw = (opt && (opt.value || opt.textContent)) || sel.value || "";
+    return raw ? normTcKey(raw) : "";
+  }
+
+  function getActiveBoardTcKey() {
     const activeTab = document.querySelector("button[data-tctab].on, .tog button.on, button[data-tctab].active");
     if (activeTab) {
-      const rawTab = activeTab.getAttribute("data-tctab") || activeTab.textContent || "";
-      return normTcKey(rawTab);
+      return normTcKey(activeTab.getAttribute("data-tctab") || activeTab.textContent || "");
     }
-
-    const sel = findTimeControlSelect();
-    if (sel) {
-      const opt = sel.options[sel.selectedIndex];
-      const raw = (opt?.value || opt?.textContent || sel.value || "").trim();
-      if (raw) return normTcKey(raw);
-    }
-
-    return "default";
+    const selKey = getSelectedSelectTcKey();
+    return selKey || "10+0";
   }
 
   function getFirstPlaceRowInfo() {
-    const rows = [...document.querySelectorAll("table tbody tr, table tr")].filter(
+    const rows = Array.from(document.querySelectorAll("table tbody tr, table tr")).filter(
       (tr) => tr.querySelectorAll("td").length >= 2
     );
 
     for (const tr of rows) {
-      const cells = [...tr.querySelectorAll("td")];
+      const cells = Array.from(tr.querySelectorAll("td"));
       const rankText = (cells[0]?.textContent || "").trim();
       if (/^1\b/.test(rankText)) {
-        const playerLink = cells[1].querySelector("a");
-        const targetEl = playerLink || cells[1].querySelector("span, strong, b") || cells[1];
+        const targetEl = cells[1].querySelector("a") || cells[1].querySelector("span, strong, b") || cells[1];
         const playerName = normPlayerName(targetEl.textContent);
         return { tr, targetEl, playerName };
       }
     }
 
     if (rows[0]) {
-      const cells = [...rows[0].querySelectorAll("td")];
+      const cells = Array.from(rows[0].querySelectorAll("td"));
       if (cells[1]) {
-        const playerLink = cells[1].querySelector("a");
-        const targetEl = playerLink || cells[1].querySelector("span, strong, b") || cells[1];
+        const targetEl = cells[1].querySelector("a") || cells[1].querySelector("span, strong, b") || cells[1];
         const playerName = normPlayerName(targetEl.textContent);
         return { tr: rows[0], targetEl, playerName };
       }
@@ -2172,30 +2202,46 @@ function updatePresenceCountsFromState(stateObj) {
   }
 
   function syncCrownsOnLeaderboard() {
-    const first = getFirstPlaceRowInfo();
-    const activeTc = getActiveBoardTimeControlKey();
-    const map = readCrownMap();
-    const championForTc = normPlayerName(map[activeTc] || "");
+    try {
+      const state = readState();
+      const activeTc = getActiveBoardTcKey();
+      const first = getFirstPlaceRowInfo();
 
-    // Keraksiz yoki noto'g'ri joydagi tojlarni olib tashlaymiz
-    document.querySelectorAll(".synergy-tc-crown").forEach((el) => {
-      if (!first || !first.targetEl || el.previousElementSibling !== first.targetEl || !championForTc || first.playerName !== championForTc) {
-        el.remove();
+      // Agar admin bo'limida toj turniri qo'shilib, jadval keyinroq ochilgan bo'lsa,
+      // o'sha vaqt nazoratidagi 1-o'rindagi g'olibni shu vaqt nazoratiga biriktiramiz
+      if (state.pendingTc && first && first.playerName && activeTc === state.pendingTc) {
+        state.champions[state.pendingTc] = first.playerName;
+        state.pendingTc = "";
+        writeState(state);
       }
-    });
 
-    if (!first || !first.targetEl || !first.playerName || !championForTc) return;
+      const championForTc = normPlayerName(state.champions[activeTc] || "");
 
-    if (first.playerName === championForTc) {
-      const next = first.targetEl.nextElementSibling;
-      if (!next || !next.classList.contains("synergy-tc-crown")) {
-        const badge = document.createElement("span");
-        badge.className = "synergy-tc-crown";
-        badge.title = `Tojdor (${activeTc})`;
-        badge.textContent = "👑";
-        first.targetEl.insertAdjacentElement("afterend", badge);
+      Array.from(document.querySelectorAll(".synergy-tc-crown")).forEach((el) => {
+        const shouldKeep =
+          first &&
+          first.targetEl &&
+          el.previousElementSibling === first.targetEl &&
+          championForTc &&
+          first.playerName === championForTc;
+        if (!shouldKeep) {
+          el.remove();
+        }
+      });
+
+      if (!first || !first.targetEl || !first.playerName || !championForTc) return;
+
+      if (first.playerName === championForTc) {
+        const next = first.targetEl.nextElementSibling;
+        if (!next || !next.classList.contains("synergy-tc-crown")) {
+          const badge = document.createElement("span");
+          badge.className = "synergy-tc-crown";
+          badge.title = `Tojdor (${activeTc})`;
+          badge.textContent = "👑";
+          first.targetEl.insertAdjacentElement("afterend", badge);
+        }
       }
-    }
+    } catch (_) {}
   }
 
   function findPlayersBox(cbs) {
@@ -2203,11 +2249,11 @@ function updatePresenceCountsFromState(stateObj) {
     let el = cbs[0].parentElement;
     while (el && el !== document.body) {
       const boxCbs = el.querySelectorAll('input[type="checkbox"]');
-      const hasAddBtn = [...el.querySelectorAll("button")].some((b) =>
+      const hasAddBtn = Array.from(el.querySelectorAll("button")).some((b) =>
         /turnir\s*qo/i.test((b.textContent || "").trim())
       );
       if (boxCbs.length === cbs.length && !hasAddBtn && el.children.length >= 1) {
-        const inner = [...el.children].find(
+        const inner = Array.from(el.children).find(
           (ch) => ch.querySelectorAll('input[type="checkbox"]').length === cbs.length
         );
         return inner || el;
@@ -2218,103 +2264,118 @@ function updatePresenceCountsFromState(stateObj) {
   }
 
   function bindCrownTournamentSubmit() {
-    const addBtn = [...document.querySelectorAll("button")].find((b) =>
+    const addBtn = Array.from(document.querySelectorAll("button")).find((b) =>
       /turnir\s*qo/i.test((b.textContent || "").trim())
     );
     if (!addBtn || addBtn.dataset.synergyCrownBound === "1") return;
     addBtn.dataset.synergyCrownBound = "1";
 
     addBtn.addEventListener("click", () => {
-      const crownChk = document.getElementById("adminCrownCheckbox");
-      const isCrown = !!crownChk?.checked;
-      if (!isCrown) return;
+      try {
+        const crownChk = document.getElementById("adminCrownCheckbox");
+        if (!crownChk || !crownChk.checked) return;
 
-      const sel = findTimeControlSelect();
-      const opt = sel?.options?.[sel.selectedIndex];
-      const tcKey = normTcKey((opt?.value || opt?.textContent || sel?.value || getActiveBoardTimeControlKey()));
+        const tcKey = getSelectedSelectTcKey() || getActiveBoardTcKey();
+        const state = readState();
+        state.pendingTc = tcKey;
 
-      setTimeout(() => {
-        const first = getFirstPlaceRowInfo();
-        if (first?.playerName) {
-          const map = readCrownMap();
-          map[tcKey] = first.playerName;
-          writeCrownMap(map);
-          syncCrownsOnLeaderboard();
+        const firstNow = getFirstPlaceRowInfo();
+        if (firstNow && firstNow.playerName && getActiveBoardTcKey() === tcKey) {
+          state.champions[tcKey] = firstNow.playerName;
+          state.pendingTc = "";
         }
-        if (crownChk) crownChk.checked = false;
-      }, 450);
+        writeState(state);
+
+        setTimeout(() => {
+          const latest = readState();
+          const firstAfter = getFirstPlaceRowInfo();
+          if (firstAfter && firstAfter.playerName && getActiveBoardTcKey() === tcKey) {
+            latest.champions[tcKey] = firstAfter.playerName;
+            latest.pendingTc = "";
+            writeState(latest);
+          }
+          crownChk.checked = false;
+          syncCrownsOnLeaderboard();
+        }, 500);
+      } catch (_) {}
     });
   }
 
   function syncAdminUi() {
-    const endEl = document.getElementById("atour-end");
-    if (endEl && !document.getElementById("adminCrownInline")) {
-      const lbl = document.createElement("label");
-      lbl.id = "adminCrownInline";
-      lbl.innerHTML = `<input type="checkbox" id="adminCrownCheckbox"><span>👑 Toj turniri</span>`;
-      endEl.insertAdjacentElement("afterend", lbl);
-    }
+    try {
+      injectStyles();
 
-    const cbs = [...document.querySelectorAll('input[type="checkbox"]')].filter(
-      (c) => c.id !== "adminCrownCheckbox"
-    );
-
-    if (cbs.length > 0) {
-      const box = findPlayersBox(cbs);
-      if (box && !box.querySelector(".admin-players-toggle")) {
-        document.querySelectorAll(".admin-players-toggle").forEach((oldBtn) => {
-          if (!box.contains(oldBtn)) {
-            oldBtn.parentElement?.classList.remove("admin-players-collapsed");
-            oldBtn.remove();
-          }
-        });
-
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "admin-players-toggle";
-
-        const refreshLabel = () => {
-          const cnt = cbs.filter((c) => c.checked).length;
-          btn.innerHTML = `<span>${cnt ? cnt + " ta o‘yinchi tanlandi" : "O‘yinchilarni tanlash"}</span><span>⌄</span>`;
-        };
-
-        refreshLabel();
-        box.classList.add("admin-players-collapsed");
-
-        btn.addEventListener("click", (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          const isCollapsed = box.classList.toggle("admin-players-collapsed");
-          btn.querySelector("span:last-child").textContent = isCollapsed ? "⌄" : "⌃";
-        });
-
-        box.addEventListener("change", refreshLabel);
-        box.prepend(btn);
+      const endEl = document.getElementById("atour-end");
+      if (endEl && !document.getElementById("adminCrownInline")) {
+        const lbl = document.createElement("label");
+        lbl.id = "adminCrownInline";
+        lbl.innerHTML = `<input type="checkbox" id="adminCrownCheckbox"><span>👑 Toj turniri</span>`;
+        endEl.insertAdjacentElement("afterend", lbl);
       }
-    }
 
-    bindCrownTournamentSubmit();
-    syncCrownsOnLeaderboard();
+      const cbs = Array.from(document.querySelectorAll('input[type="checkbox"]')).filter(
+        (c) => c.id !== "adminCrownCheckbox"
+      );
+
+      if (cbs.length > 0) {
+        const box = findPlayersBox(cbs);
+        if (box && !box.querySelector(".admin-players-toggle")) {
+          Array.from(document.querySelectorAll(".admin-players-toggle")).forEach((oldBtn) => {
+            if (!box.contains(oldBtn)) {
+              if (oldBtn.parentElement) oldBtn.parentElement.classList.remove("admin-players-collapsed");
+              oldBtn.remove();
+            }
+          });
+
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "admin-players-toggle";
+
+          const refreshLabel = () => {
+            const cnt = cbs.filter((c) => c.checked).length;
+            btn.innerHTML = `<span>${cnt ? `${cnt} ta o‘yinchi tanlandi` : "O‘yinchilarni tanlash"}</span><span>⌄</span>`;
+          };
+
+          refreshLabel();
+          box.classList.add("admin-players-collapsed");
+
+          btn.addEventListener("click", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const isCollapsed = box.classList.toggle("admin-players-collapsed");
+            const arrow = btn.querySelector("span:last-child");
+            if (arrow) arrow.textContent = isCollapsed ? "⌄" : "⌃";
+          });
+
+          box.addEventListener("change", refreshLabel);
+          box.prepend(btn);
+        }
+      }
+
+      bindCrownTournamentSubmit();
+      syncCrownsOnLeaderboard();
+    } catch (_) {}
   }
 
   document.addEventListener("click", (e) => {
-    const tcBtn = e.target.closest("button[data-tctab], .tog button");
-    if (tcBtn) {
-      setTimeout(syncCrownsOnLeaderboard, 20);
+    const target = e.target;
+    if (target && target.closest && target.closest("button[data-tctab], .tog button, a, button")) {
+      setTimeout(syncCrownsOnLeaderboard, 50);
     }
   });
 
-  // Sahifa DOM o'zgarganda (jadval qayta chizilganda) toj darhol qayta tiklanadi
-  const observer = new MutationObserver(() => {
-    syncCrownsOnLeaderboard();
+  document.addEventListener("change", (e) => {
+    if (e.target && e.target.tagName === "SELECT") {
+      setTimeout(syncCrownsOnLeaderboard, 50);
+    }
   });
 
-  if (document.body) {
-    observer.observe(document.body, { childList: true, subtree: true });
-  }
+  window.addEventListener("hashchange", () => {
+    setTimeout(syncAdminUi, 80);
+  });
 
   syncAdminUi();
-  setInterval(syncAdminUi, 900);
+  setInterval(syncAdminUi, 800);
 })();
 </script>
 </body></html>
