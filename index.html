@@ -2012,7 +2012,7 @@ function updatePresenceCountsFromState(stateObj) {
   syncCards();
 })();
 <script>
-setInterval(() => {
+(() => {
   if (!document.getElementById("synergyAdminLayoutFix")) {
     const style = document.createElement("style");
     style.id = "synergyAdminLayoutFix";
@@ -2036,6 +2036,7 @@ setInterval(() => {
         font-size: 14px !important;
         white-space: nowrap !important;
         cursor: pointer !important;
+        width: auto !important;
       }
       #synergyCrownWrap input[type="checkbox"] {
         width: 16px !important;
@@ -2065,6 +2066,7 @@ setInterval(() => {
         font-weight: 600 !important;
         cursor: pointer !important;
         border-radius: 4px !important;
+        white-space: nowrap !important;
       }
       .synergy-player-dropmenu {
         display: none !important;
@@ -2072,7 +2074,7 @@ setInterval(() => {
         top: calc(100% + 4px) !important;
         left: 0 !important;
         min-width: 260px !important;
-        max-height: 220px !important;
+        max-height: 240px !important;
         overflow-y: auto !important;
         background: #141008 !important;
         border: 1px solid rgba(251, 191, 36, 0.45) !important;
@@ -2084,7 +2086,8 @@ setInterval(() => {
       .synergy-player-dropdown.open .synergy-player-dropmenu {
         display: block !important;
       }
-      .synergy-player-dropmenu label {
+      .synergy-player-dropmenu label,
+      .synergy-player-dropmenu > div {
         display: flex !important;
         align-items: center !important;
         gap: 8px !important;
@@ -2092,69 +2095,104 @@ setInterval(() => {
         white-space: nowrap !important;
         cursor: pointer !important;
       }
-      .synergy-player-dropmenu label:hover {
+      .synergy-player-dropmenu label:hover,
+      .synergy-player-dropmenu > div:hover {
         background: rgba(251, 191, 36, 0.12) !important;
       }
     `;
     document.head.appendChild(style);
   }
 
-  // 1. Toj turniri tugmasi (tugash vaqti inputi yonida)
-  const endInput = document.getElementById("atour-end");
-  if (endInput && !document.getElementById("synergyCrownWrap")) {
-    endInput.insertAdjacentHTML(
-      "afterend",
-      `<span id="synergyCrownWrap">
-        <label>
-          <input type="checkbox" id="synergyIsCrownCheckbox">
-          <span>👑 Toj turniri</span>
-        </label>
-      </span>`
-    );
-  }
-
-  // 2. O'yinchilar chekbox qutisini dropdown menyuga o'tkazish
-  const boxes = [...document.querySelectorAll("div")].filter(el => {
-    const cbs = el.querySelectorAll('input[type="checkbox"]');
-    return cbs.length >= 2 && !el.classList.contains("synergy-player-dropmenu") && !el.closest(".synergy-player-dropmenu");
-  });
-
-  const playerBox = boxes.find(el => /synergy_o7/i.test(el.textContent || "")) || boxes[0];
-  if (playerBox && !playerBox.parentElement.classList.contains("synergy-player-dropdown")) {
-    const wrap = document.createElement("div");
-    wrap.className = "synergy-player-dropdown";
-
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "synergy-player-dropbtn";
-
-    const updateLabel = () => {
-      const checked = [...playerBox.querySelectorAll('input[type="checkbox"]:checked')];
-      if (checked.length === 0) {
-        btn.innerHTML = `<span>synergy_o7</span><span>⌄</span>`;
-      } else if (checked.length === 1) {
-        const name = (checked[0].parentElement.textContent || "").trim().split(/\s+/)[0];
-        btn.innerHTML = `<span>${name}</span><span>⌄</span>`;
-      } else {
-        btn.innerHTML = `<span>${checked.length} ta o‘yinchi tanlandi</span><span>⌄</span>`;
-      }
-    };
-
-    playerBox.className = "synergy-player-dropmenu";
-    playerBox.parentNode.insertBefore(wrap, playerBox);
-    wrap.appendChild(btn);
-    wrap.appendChild(playerBox);
-    updateLabel();
-
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      wrap.classList.toggle("open");
-    });
-    playerBox.addEventListener("change", updateLabel);
+  if (!window.__synergyAdminClickBound) {
+    window.__synergyAdminClickBound = true;
     document.addEventListener("click", (e) => {
-      if (!wrap.contains(e.target)) wrap.classList.remove("open");
+      document.querySelectorAll(".synergy-player-dropdown.open").forEach((dd) => {
+        if (!dd.contains(e.target)) dd.classList.remove("open");
+      });
     });
   }
-}, 600);
+
+  setInterval(() => {
+    // 1. "👑 Toj turniri" tugmasini qo'shish
+    const endInput = document.getElementById("atour-end");
+    if (endInput && !document.getElementById("synergyCrownWrap")) {
+      endInput.insertAdjacentHTML(
+        "afterend",
+        `<span id="synergyCrownWrap">
+          <label>
+            <input type="checkbox" id="synergyIsCrownCheckbox">
+            <span>👑 Toj turniri</span>
+          </label>
+        </span>`
+      );
+    }
+
+    // 2. O'yinchilar chekboxlarini topib dropdown ichiga yig'ish
+    const addBtn = [...document.querySelectorAll("button")].find((b) =>
+      /turnir\s*qo/i.test((b.textContent || "").trim())
+    );
+    if (!addBtn) return;
+    if (addBtn.parentElement.querySelector(".synergy-player-dropdown")) return;
+
+    const formRoot = addBtn.closest(".card") || addBtn.parentElement;
+    const allCbs = [...formRoot.querySelectorAll('input[type="checkbox"]')].filter(
+      (cb) => cb.id !== "synergyIsCrownCheckbox" && !cb.closest(".synergy-player-dropdown")
+    );
+
+    if (allCbs.length > 0) {
+      const wrap = document.createElement("div");
+      wrap.className = "synergy-player-dropdown";
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "synergy-player-dropbtn";
+
+      const menu = document.createElement("div");
+      menu.className = "synergy-player-dropmenu";
+
+      const oldContainers = new Set();
+      allCbs.forEach((cb) => {
+        const item = cb.closest("label") || cb.parentElement;
+        if (item && item.parentElement && item.parentElement !== formRoot) {
+          oldContainers.add(item.parentElement);
+        }
+        if (item) menu.appendChild(item);
+      });
+
+      oldContainers.forEach((box) => {
+        if (box && box.children.length === 0 && box.textContent.trim() === "") {
+          box.remove();
+        }
+      });
+
+      const updateLabel = () => {
+        const checked = [...menu.querySelectorAll('input[type="checkbox"]:checked')];
+        if (checked.length === 0) {
+          const firstText = (menu.textContent || "").trim().split(/\s+/)[0] || "synergy_o7";
+          btn.innerHTML = `<span>${firstText}</span><span>⌄</span>`;
+        } else if (checked.length === 1) {
+          const name = (checked[0].parentElement.textContent || "").trim().split(/\s+/)[0];
+          btn.innerHTML = `<span>${name}</span><span>⌄</span>`;
+        } else {
+          btn.innerHTML = `<span>${checked.length} ta o‘yinchi tanlandi</span><span>⌄</span>`;
+        }
+      };
+
+      wrap.appendChild(btn);
+      wrap.appendChild(menu);
+      addBtn.parentNode.insertBefore(wrap, addBtn);
+      updateLabel();
+
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const isOpen = wrap.classList.contains("open");
+        document.querySelectorAll(".synergy-player-dropdown.open").forEach((dd) => dd.classList.remove("open"));
+        if (!isOpen) wrap.classList.add("open");
+      });
+
+      menu.addEventListener("change", updateLabel);
+    }
+  }, 600);
+})();
 </script>
 </body></html>
