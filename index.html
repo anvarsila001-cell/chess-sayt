@@ -1107,9 +1107,6 @@ function updatePresenceCountsFromState(stateObj) {
 }
 
 (function initLivePresenceCounter() {
-  const sb = typeof getSb === "function" ? getSb() : null;
-  if (!sb || typeof sb.channel !== "function") return;
-
   function resolveCurrentPlayer() {
     try {
       const puser = localStorage.getItem("puser");
@@ -1126,33 +1123,60 @@ function updatePresenceCountsFromState(stateObj) {
     return null;
   }
 
-  const ch = sb.channel("chess-online-users");
-  let lastTrackedUser = undefined;
-
-  async function syncMyPresence() {
-    const player = resolveCurrentPlayer();
-    const keyVal = player ? "user:" + player.toLowerCase() : "guest";
-    if (keyVal === lastTrackedUser) return;
-    lastTrackedUser = keyVal;
-
-    await ch.track(
-      player
-        ? { username: player, online_at: new Date().toISOString() }
-        : { guest: true, online_at: new Date().toISOString() }
-    );
-    updatePresenceCountsFromState(ch.presenceState());
+  function findSupabaseClient() {
+    if (typeof getSb === "function") {
+      const c = getSb();
+      if (c && typeof c.channel === "function") return c;
+    }
+    if (window.sb && typeof window.sb.channel === "function") return window.sb;
+    if (window.supabaseClient && typeof window.supabaseClient.channel === "function") {
+      return window.supabaseClient;
+    }
+    return null;
   }
 
-  ch.on("presence", { event: "sync" }, () => {
-    updatePresenceCountsFromState(ch.presenceState());
-  });
+  let started = false;
 
-  ch.subscribe(async (status) => {
-    if (status === "SUBSCRIBED") {
-      await syncMyPresence();
-      setInterval(syncMyPresence, 2000);
+  function startWhenReady() {
+    if (started) return;
+    const sb = findSupabaseClient();
+    if (!sb) return;
+    started = true;
+
+    const ch = sb.channel("chess-online-users");
+    let lastTrackedUser = undefined;
+
+    async function syncMyPresence() {
+      const player = resolveCurrentPlayer();
+      const keyVal = player ? "user:" + player.toLowerCase() : "guest";
+      if (keyVal === lastTrackedUser) return;
+      lastTrackedUser = keyVal;
+
+      await ch.track(
+        player
+          ? { username: player, online_at: new Date().toISOString() }
+          : { guest: true, online_at: new Date().toISOString() }
+      );
+      updatePresenceCountsFromState(ch.presenceState());
     }
-  });
+
+    ch.on("presence", { event: "sync" }, () => {
+      updatePresenceCountsFromState(ch.presenceState());
+    });
+
+    ch.subscribe(async (status) => {
+      if (status === "SUBSCRIBED") {
+        await syncMyPresence();
+        setInterval(syncMyPresence, 2000);
+      }
+    });
+  }
+
+  startWhenReady();
+  const waitTimer = setInterval(() => {
+    startWhenReady();
+    if (started) clearInterval(waitTimer);
+  }, 300);
 })();
   async function refreshPlayers(forceDecorate = false) {
     if (isFetchingPlayers) return;
