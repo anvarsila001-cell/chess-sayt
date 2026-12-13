@@ -18,9 +18,14 @@ body.light{
 *{box-sizing:border-box}
 body{margin:0;background:radial-gradient(1100px 560px at 70% -10%,var(--glow) 0,transparent 60%),var(--bg);color:var(--text);font-family:"Chakra Petch","Segoe UI",system-ui,sans-serif;display:flex;min-height:100vh;position:relative;overflow-x:hidden;transition:background-color .2s,color .2s}
 main::before{
-  content:"";position:fixed;inset:0;left:210px;pointer-events:none;z-index:0;
+  content:"";
+  position:fixed;
+  inset:0;
+  left:210px;
+  pointer-events:none;
+  z-index:-1;
   background:linear-gradient(var(--main-veil),var(--main-veil)),var(--main-bg) center/cover no-repeat;
-  opacity:.88
+  opacity:.88;
 }
 aside::before{
   content:"";position:absolute;inset:0;pointer-events:none;z-index:0;
