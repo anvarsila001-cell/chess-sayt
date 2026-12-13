@@ -2015,7 +2015,7 @@ function updatePresenceCountsFromState(stateObj) {
 <script>
 (() => {
   const CROWN_STORAGE_KEY = "synergyCrownByTc_v1";
-  const styleId = "synergyCrownExactBoardStyle";
+  const styleId = "synergyCrownStableStyle";
 
   if (!document.getElementById(styleId)) {
     const st = document.createElement("style");
@@ -2069,6 +2069,7 @@ function updatePresenceCountsFromState(stateObj) {
         font-size: 14px;
         line-height: 1;
         vertical-align: middle;
+        pointer-events: none;
       }
     `;
     document.head.appendChild(st);
@@ -2077,10 +2078,8 @@ function updatePresenceCountsFromState(stateObj) {
   function normTcKey(raw) {
     const s = (raw || "").toLowerCase().trim();
     if (!s) return "default";
-    // Agar "10+0", "15+10", "5+0", "3+2" ko'rinishida bo'lsa
     const plusMatch = s.match(/(\d+\s*\+\s*\d+)/);
     if (plusMatch) return plusMatch[1].replace(/\s+/g, "");
-    // Agar "10 min", "5 min" ko'rinishida bo'lsa
     const minMatch = s.match(/(\d+)\s*min/);
     if (minMatch) return `${minMatch[1]}+0`;
     return s.replace(/\s+/g, "").replace(/[^a-z0-9+_-]/g, "") || "default";
@@ -2127,14 +2126,12 @@ function updatePresenceCountsFromState(stateObj) {
   }
 
   function getActiveBoardTimeControlKey() {
-    // 1. Jadval tepasidagi faol vaqt nazorati tugmasi (masalan: button[data-tctab="10+0"].on)
     const activeTab = document.querySelector("button[data-tctab].on, .tog button.on, button[data-tctab].active");
     if (activeTab) {
       const rawTab = activeTab.getAttribute("data-tctab") || activeTab.textContent || "";
       return normTcKey(rawTab);
     }
 
-    // 2. Forma ichidagi vaqt nazorati <select>
     const sel = findTimeControlSelect();
     if (sel) {
       const opt = sel.options[sel.selectedIndex];
@@ -2160,26 +2157,44 @@ function updatePresenceCountsFromState(stateObj) {
         return { tr, targetEl, playerName };
       }
     }
+
+    if (rows[0]) {
+      const cells = [...rows[0].querySelectorAll("td")];
+      if (cells[1]) {
+        const playerLink = cells[1].querySelector("a");
+        const targetEl = playerLink || cells[1].querySelector("span, strong, b") || cells[1];
+        const playerName = normPlayerName(targetEl.textContent);
+        return { tr: rows[0], targetEl, playerName };
+      }
+    }
+
     return null;
   }
 
   function syncCrownsOnLeaderboard() {
-    document.querySelectorAll(".synergy-tc-crown").forEach((el) => el.remove());
-
     const first = getFirstPlaceRowInfo();
-    if (!first || !first.targetEl || !first.playerName) return;
-
     const activeTc = getActiveBoardTimeControlKey();
     const map = readCrownMap();
     const championForTc = normPlayerName(map[activeTc] || "");
 
-    // Faqat shu vaqt nazoratiga biriktirilgan g'olib 1-o'rinda turganda profil yonida 👑 ko'rsatamiz
-    if (championForTc && first.playerName === championForTc) {
-      const badge = document.createElement("span");
-      badge.className = "synergy-tc-crown";
-      badge.title = `Tojdor (${activeTc})`;
-      badge.textContent = "👑";
-      first.targetEl.insertAdjacentElement("afterend", badge);
+    // Keraksiz yoki noto'g'ri joydagi tojlarni olib tashlaymiz
+    document.querySelectorAll(".synergy-tc-crown").forEach((el) => {
+      if (!first || !first.targetEl || el.previousElementSibling !== first.targetEl || !championForTc || first.playerName !== championForTc) {
+        el.remove();
+      }
+    });
+
+    if (!first || !first.targetEl || !first.playerName || !championForTc) return;
+
+    if (first.playerName === championForTc) {
+      const next = first.targetEl.nextElementSibling;
+      if (!next || !next.classList.contains("synergy-tc-crown")) {
+        const badge = document.createElement("span");
+        badge.className = "synergy-tc-crown";
+        badge.title = `Tojdor (${activeTc})`;
+        badge.textContent = "👑";
+        first.targetEl.insertAdjacentElement("afterend", badge);
+      }
     }
   }
 
@@ -2231,15 +2246,7 @@ function updatePresenceCountsFromState(stateObj) {
     });
   }
 
-  // Vaqt nazorati tugmalari bosilganda jadvaldagi tojni darhol yangilaymiz
-  document.addEventListener("click", (e) => {
-    const tcBtn = e.target.closest("button[data-tctab], .tog button");
-    if (tcBtn) {
-      setTimeout(syncCrownsOnLeaderboard, 80);
-    }
-  });
-
-  setInterval(() => {
+  function syncAdminUi() {
     const endEl = document.getElementById("atour-end");
     if (endEl && !document.getElementById("adminCrownInline")) {
       const lbl = document.createElement("label");
@@ -2288,7 +2295,26 @@ function updatePresenceCountsFromState(stateObj) {
 
     bindCrownTournamentSubmit();
     syncCrownsOnLeaderboard();
-  }, 600);
+  }
+
+  document.addEventListener("click", (e) => {
+    const tcBtn = e.target.closest("button[data-tctab], .tog button");
+    if (tcBtn) {
+      setTimeout(syncCrownsOnLeaderboard, 20);
+    }
+  });
+
+  // Sahifa DOM o'zgarganda (jadval qayta chizilganda) toj darhol qayta tiklanadi
+  const observer = new MutationObserver(() => {
+    syncCrownsOnLeaderboard();
+  });
+
+  if (document.body) {
+    observer.observe(document.body, { childList: true, subtree: true });
+  }
+
+  syncAdminUi();
+  setInterval(syncAdminUi, 900);
 })();
 </script>
 </body></html>
