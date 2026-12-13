@@ -2013,7 +2013,7 @@ function updatePresenceCountsFromState(stateObj) {
 })();
 <script>
 (() => {
-  const styleId = "synergyCrownAndPlayersStyle";
+  const styleId = "synergyAdminFinalStyle";
   if (!document.getElementById(styleId)) {
     const style = document.createElement("style");
     style.id = styleId;
@@ -2028,13 +2028,13 @@ function updatePresenceCountsFromState(stateObj) {
         display: inline-flex !important;
         align-items: center !important;
         gap: 6px !important;
-        padding: 8px 12px !important;
-        border: 1px solid #fbbf24 !important;
-        border-radius: 6px !important;
-        background: rgba(251, 191, 36, 0.12) !important;
+        padding: 9px 14px !important;
+        border: 1px solid rgba(251, 191, 36, 0.45) !important;
+        border-radius: 3px !important;
+        background: rgba(251, 191, 36, 0.08) !important;
         color: #fbbf24 !important;
         font-weight: 700 !important;
-        font-size: 13px !important;
+        font-size: 14px !important;
         white-space: nowrap !important;
         cursor: pointer !important;
       }
@@ -2045,72 +2045,151 @@ function updatePresenceCountsFromState(stateObj) {
         accent-color: #fbbf24 !important;
         cursor: pointer !important;
       }
-      .synergy-players-collapse-btn {
-        display: inline-flex !important;
+      .synergy-dd {
+        position: relative !important;
+        display: inline-block !important;
+        min-width: 220px !important;
+        margin-right: 10px !important;
+        vertical-align: middle !important;
+      }
+      .synergy-dd-btn {
+        width: 100% !important;
+        display: flex !important;
         align-items: center !important;
         justify-content: space-between !important;
-        gap: 8px !important;
-        padding: 8px 12px !important;
-        margin-bottom: 8px !important;
-        background: #141008 !important;
-        border: 1px solid #fbbf24 !important;
-        border-radius: 6px !important;
-        color: #fbbf24 !important;
-        font-size: 13px !important;
-        font-weight: 700 !important;
+        gap: 14px !important;
+        padding: 10px 14px !important;
+        background: #0d0a04 !important;
+        border: 1px solid rgba(251, 191, 36, 0.35) !important;
+        border-radius: 2px !important;
+        color: #f5f5f4 !important;
+        font-size: 14px !important;
+        font-weight: 500 !important;
         cursor: pointer !important;
+        white-space: nowrap !important;
       }
-      .synergy-players-collapsed {
+      .synergy-dd-btn:hover,
+      .synergy-dd.open .synergy-dd-btn {
+        border-color: rgba(251, 191, 36, 0.7) !important;
+      }
+      .synergy-dd-menu {
         display: none !important;
+        position: absolute !important;
+        top: calc(100% + 4px) !important;
+        left: 0 !important;
+        min-width: 250px !important;
+        max-height: 230px !important;
+        overflow-y: auto !important;
+        background: #0d0a04 !important;
+        border: 1px solid rgba(251, 191, 36, 0.45) !important;
+        border-radius: 4px !important;
+        padding: 6px !important;
+        z-index: 99999 !important;
+        box-shadow: 0 10px 24px rgba(0, 0, 0, 0.8) !important;
+      }
+      .synergy-dd.open .synergy-dd-menu {
+        display: block !important;
+      }
+      .synergy-dd-menu label {
+        display: flex !important;
+        align-items: center !important;
+        gap: 8px !important;
+        padding: 6px 8px !important;
+        color: #f5f5f4 !important;
+        font-size: 13px !important;
+        cursor: pointer !important;
+        border-radius: 3px !important;
+      }
+      .synergy-dd-menu label:hover {
+        background: rgba(251, 191, 36, 0.12) !important;
+      }
+      .synergy-dd-menu input[type="checkbox"] {
+        accent-color: #fbbf24 !important;
       }
     `;
     document.head.appendChild(style);
   }
 
-  setInterval(() => {
+  if (!window.__synergyDdDocBound) {
+    window.__synergyDdDocBound = true;
+    document.addEventListener("click", (e) => {
+      document.querySelectorAll(".synergy-dd.open").forEach((el) => {
+        if (!el.contains(e.target)) el.classList.remove("open");
+      });
+    });
+  }
+
+  function runFix() {
     const addBtn = [...document.querySelectorAll("button")].find((b) =>
       /turnir\s*qo/i.test((b.textContent || "").trim())
     );
+    if (!addBtn) return;
 
-    if (addBtn && !document.getElementById("synergyCrownWrap")) {
-      const wrap = document.createElement("span");
-      wrap.id = "synergyCrownWrap";
-      wrap.innerHTML = `
+    // 1. "👑 Toj turniri"
+    if (!document.getElementById("synergyCrownWrap")) {
+      const crown = document.createElement("span");
+      crown.id = "synergyCrownWrap";
+      crown.innerHTML = `
         <label>
           <input type="checkbox" id="synergyIsCrownCheckbox">
           <span>👑 Toj turniri</span>
         </label>
       `;
-      addBtn.insertAdjacentElement("beforebegin", wrap);
+      addBtn.insertAdjacentElement("beforebegin", crown);
     }
 
-    const playerCheckboxes = [...document.querySelectorAll('input[type="checkbox"]')].filter(
-      (cb) => cb.id !== "synergyIsCrownCheckbox"
-    );
+    // 2. O'yinchilar ro'yxatini rasmdagi uslubdagi dropdown menyuga o'tkazish
+    if (!addBtn.parentElement.querySelector(".synergy-dd")) {
+      const scope = addBtn.closest(".card, form, section, div") || document.body;
+      const cbs = [...scope.querySelectorAll('input[type="checkbox"]')].filter(
+        (cb) => cb.id !== "synergyIsCrownCheckbox" && !cb.closest(".synergy-dd")
+      );
 
-    if (playerCheckboxes.length >= 2 && !document.getElementById("synergyPlayersToggleBtn")) {
-      const firstCb = playerCheckboxes[0];
-      const listContainer =
-        firstCb.closest('[class*="player"], [class*="list"], [class*="box"]') ||
-        firstCb.parentElement?.parentElement;
+      if (cbs.length > 0) {
+        const dd = document.createElement("div");
+        dd.className = "synergy-dd";
 
-      if (listContainer && listContainer.parentElement) {
-        const toggleBtn = document.createElement("button");
-        toggleBtn.type = "button";
-        toggleBtn.id = "synergyPlayersToggleBtn";
-        toggleBtn.className = "synergy-players-collapse-btn";
-        toggleBtn.innerHTML = `<span>O‘yinchilar (${playerCheckboxes.length})</span><span>▾</span>`;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "synergy-dd-btn";
 
-        listContainer.classList.add("synergy-players-collapsed");
-        listContainer.parentElement.insertBefore(toggleBtn, listContainer);
+        const menu = document.createElement("div");
+        menu.className = "synergy-dd-menu";
 
-        toggleBtn.addEventListener("click", () => {
-          const hidden = listContainer.classList.toggle("synergy-players-collapsed");
-          toggleBtn.querySelector("span:last-child").textContent = hidden ? "▾" : "▴";
+        cbs.forEach((cb) => {
+          const item = cb.closest("label") || cb.parentElement;
+          if (item) menu.appendChild(item);
         });
+
+        const refreshText = () => {
+          const checked = [...menu.querySelectorAll('input[type="checkbox"]:checked')];
+          if (checked.length === 0) {
+            const firstLabel = (menu.querySelector("label")?.textContent || "synergy_o7").trim().split(/\s+/)[0];
+            btn.innerHTML = `<span>${firstLabel}</span><span>⌄</span>`;
+          } else if (checked.length === 1) {
+            const oneLabel = (checked[0].closest("label")?.textContent || "").trim().split(/\s+/)[0];
+            btn.innerHTML = `<span>${oneLabel}</span><span>⌄</span>`;
+          } else {
+            btn.innerHTML = `<span>${checked.length} ta tanlandi</span><span>⌄</span>`;
+          }
+        };
+
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          dd.classList.toggle("open");
+        });
+        menu.addEventListener("change", refreshText);
+
+        dd.appendChild(btn);
+        dd.appendChild(menu);
+        addBtn.insertAdjacentElement("beforebegin", dd);
+        refreshText();
       }
     }
-  }, 600);
+  }
+
+  runFix();
+  setInterval(runFix, 700);
 })();
 </script>
 </body></html>
