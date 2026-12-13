@@ -1157,11 +1157,15 @@ function updatePresenceCountsFromState(stateObj) {
           ? { username: player, online_at: new Date().toISOString() }
           : { guest: true, online_at: new Date().toISOString() }
       );
-      updatePresenceCountsFromState(ch.presenceState());
+      if (typeof updatePresenceCountsFromState === "function") {
+        updatePresenceCountsFromState(ch.presenceState());
+      }
     }
 
     ch.on("presence", { event: "sync" }, () => {
-      updatePresenceCountsFromState(ch.presenceState());
+      if (typeof updatePresenceCountsFromState === "function") {
+        updatePresenceCountsFromState(ch.presenceState());
+      }
     });
 
     ch.subscribe(async (status) => {
