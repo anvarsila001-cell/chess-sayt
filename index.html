@@ -687,6 +687,19 @@ function admin(){
     <input type="number" id="atour-rounds" min="1" max="25" value="5" placeholder="Turlar soni" style="max-width:120px">
     <input type="datetime-local" id="atour-start" title="Boshlanish vaqti">
     <input type="datetime-local" id="atour-end" title="Tugash vaqti">
+    <div class="arow" style="margin-top:8px">
+  <input type="number" id="atour-pcount-input" min="2" max="100" value="8" placeholder="Ishtirokchilar soni" style="max-width:170px">
+  <span class="sub" style="margin:0">
+    Tanlangan: <strong id="atour-selected-num">0</strong> / <span id="atour-limit-num">8</span> ta
+  </span>
+  <span style="margin-left:auto;display:flex;gap:6px">
+    <button type="button" class="abtn" id="atour-sel-all" style="padding:4px 8px;font-size:12px">Barchasi</button>
+    <button type="button" class="abtn" id="atour-sel-clear" style="padding:4px 8px;font-size:12px">Tozalash</button>
+  </span>
+</div>
+<div id="atour-players-box" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:6px;max-height:180px;overflow-y:auto;padding:8px;margin-top:6px;border:1px solid rgba(255,255,255,.15);border-radius:6px">
+  ${sorted().map(p => `<label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px"><input type="checkbox" class="atour-pchk" value="${esc(p.u)}"><span>${esc(p.name \vert{}\vert{} p.u)} (${rate(p) || "–"})</span></label>`).join("")}
+</div>
     <button class="abtn" id="atour-add">Turnir qo‘shish</button>
   </div>
 </div>
@@ -717,6 +730,24 @@ function bindAdmin(){
       TOKEN=j.access_token;try{sessionStorage.setItem("tok",TOKEN)}catch(e){}adminMsg="";render();
     }catch(e){q("amsg").textContent="Email yoki parol noto‘g‘ri."}
   };
+  const syncTourSelectionUI = () => {
+  const limitVal = Math.max(2, Number(q("atour-pcount-input")?.value) || 8);
+  if (q("atour-limit-num")) q("atour-limit-num").textContent = limitVal;
+  const checkedCount = document.querySelectorAll(".atour-pchk:checked").length;
+  if (q("atour-selected-num")) q("atour-selected-num").textContent = checkedCount;
+};
+document.querySelectorAll(".atour-pchk").forEach(chk => chk.onchange = syncTourSelectionUI);
+if (q("atour-pcount-input")) q("atour-pcount-input").oninput = syncTourSelectionUI;
+if (q("atour-sel-all")) q("atour-sel-all").onclick = () => {
+  const maxN = Math.max(2, Number(q("atour-pcount-input")?.value) || 8);
+  document.querySelectorAll(".atour-pchk").forEach((b, i) => b.checked = i < maxN);
+  syncTourSelectionUI();
+};
+if (q("atour-sel-clear")) q("atour-sel-clear").onclick = () => {
+  document.querySelectorAll(".atour-pchk").forEach(b => b.checked = false);
+  syncTourSelectionUI();
+};
+syncTourSelectionUI();
   if(q("atour-add"))q("atour-add").onclick=()=>{
   const name=(q("atour-name").value||"").trim();
   const rounds=Math.max(1,Number(q("atour-rounds").value||1));
@@ -724,10 +755,16 @@ function bindAdmin(){
   const endVal=q("atour-end").value;
   if(!name)return alert("Turnir nomini kiriting.");
   if(startVal && endVal && new Date(endVal)<=new Date(startVal))return alert("Tugash vaqti boshlanish vaqtidan keyin bo‘lishi kerak.");
+    const maxPlayers = Math.max(2, Number(q("atour-pcount-input")?.value) || 8);
+const selectedPlayers = Array.from(document.querySelectorAll(".atour-pchk:checked")).map(el => el.value.trim()).filter(Boolean);
+if (selectedPlayers.length < 2) return alert("Kamida 2 ta o‘yinchi tanlang.");
+if (selectedPlayers.length > maxPlayers) return alert(`Eng ko‘pi bilan ${maxPlayers} ta o‘yinchi tanlash mumkin.`);
   run(async()=>{
     await api("POST","tournaments",{
       name,
       rounds,
+      max_players: maxPlayers,
+    participants: selectedPlayers,
       starts_at:startVal?new Date(startVal).toISOString():null,
       ends_at:endVal?new Date(endVal).toISOString():null
     });
