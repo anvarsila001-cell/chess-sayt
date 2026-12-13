@@ -907,14 +907,14 @@ setInterval(async()=>{
     await loadMatches();render();
   }
 },3000);
-  <!-- AAA CHESSLEAGUE: ONLINE STATUS, CHALLENGES & LIVE CHESS -->
-<div id="aaa-live-bar" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 14px;margin:10px;border-radius:10px;background:rgba(20,18,14,0.92);border:1px solid rgba(212,175,55,0.35);color:#f3e7c3;font-size:13px;z-index:50;">
+ <!-- 1. HTML QISMI (</script> dan KEYIN, </body> dan OLDIN) -->
+<div id="aaa-live-bar" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 14px;margin:10px;border-radius:10px;background:rgba(20,18,14,0.92);border:1px solid rgba(212,175,55,0.35);color:#f3e7c3;font-size:13px;">
   <div id="aaa-my-status">⏳ Holat aniqlanmoqda...</div>
   <div id="aaa-online-counter" style="font-weight:600;color:#ffd54f;">🟢 Online: 0 ta</div>
 </div>
 
 <div id="aaa-challenge-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.72);z-index:9999;align-items:center;justify-content:center;padding:16px;">
-  <div style="max-width:380px;width:100%;background:#15120d;border:1px solid #d4af37;border-radius:14px;padding:20px;color:#fff;box-shadow:0 12px 40px rgba(0,0,0,0.6);">
+  <div style="max-width:380px;width:100%;background:#15120d;border:1px solid #d4af37;border-radius:14px;padding:20px;color:#fff;">
     <div style="font-size:17px;font-weight:700;color:#ffd54f;margin-bottom:8px;">⚔️ O‘yin taklifi!</div>
     <div id="aaa-challenge-text" style="font-size:14px;line-height:1.5;margin-bottom:16px;"></div>
     <div style="display:flex;gap:10px;justify-content:flex-end;">
@@ -925,7 +925,7 @@ setInterval(async()=>{
 </div>
 
 <div id="aaa-live-game-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:10000;align-items:center;justify-content:center;padding:12px;overflow:auto;">
-  <div style="max-width:480px;width:100%;background:#14110c;border:1px solid #d4af37;border-radius:16px;padding:18px;color:#fff;">
+  <div style="max-width:460px;width:100%;background:#14110c;border:1px solid #d4af37;border-radius:16px;padding:18px;color:#fff;">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
       <strong id="aaa-game-title" style="color:#ffd54f;font-size:15px;">♟️ Jonli partiya</strong>
       <button id="aaa-close-game-btn" type="button" style="padding:4px 10px;border-radius:6px;border:1px solid #555;background:#221d15;color:#fff;cursor:pointer;">Yopish</button>
@@ -936,10 +936,14 @@ setInterval(async()=>{
   </div>
 </div>
 
+<!-- 2. JS QISMI (Qotirmaydigan yengil versiya) -->
 <script>
 (function () {
+  if (window.__AAA_LIVE_LOADED__) return;
+  window.__AAA_LIVE_LOADED__ = true;
+
   const ONLINE_WINDOW_MS = 35000;
-  const HEARTBEAT_MS = 15000;
+  const HEARTBEAT_MS = 20000;
   const PIECE_UNICODE = {
     wK: "♔", wQ: "♕", wR: "♖", wB: "♗", wN: "♘", wP: "♙",
     bK: "♚", bQ: "♛", bR: "♜", bB: "♝", bN: "♞", bP: "♟"
@@ -950,7 +954,9 @@ setInterval(async()=>{
   let activeChallenge = null;
   let activeGame = null;
   let selectedSquare = null;
-  let chessEngine = typeof window.Chess === "function" ? new window.Chess() : null;
+  let isFetchingPlayers = false;
+  let lastDecorateSig = "";
+  const chessEngine = typeof window.Chess === "function" ? new window.Chess() : null;
 
   function getSb() {
     return window.supabaseClient || window.sb || window.supabase || null;
@@ -978,29 +984,25 @@ setInterval(async()=>{
     return !Number.isNaN(t) && (Date.now() - t) <= ONLINE_WINDOW_MS;
   }
 
-  function renderStatusBar() {
-    const myEl = document.getElementById("aaa-my-status");
-    const cntEl = document.getElementById("aaa-online-counter");
-    const onlineList = allPlayers.filter(isOnline);
-
-    if (cntEl) {
-      cntEl.textContent = "🟢 Online: " + onlineList.length + " ta";
-    }
-    if (myEl) {
-      if (currentUser) {
-        myEl.innerHTML = 'Siz: <strong style="color:#4ade80;">🟢 Online</strong> (' + escapeHtml(currentUser) + ')';
-      } else {
-        myEl.innerHTML = 'Holat: <span style="color:#facc15;">⚪ Mehmon (login kirilmagan)</span>';
-      }
-    }
-  }
-
   function escapeHtml(str) {
     return String(str || "")
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
+  }
+
+  function renderStatusBar() {
+    const myEl = document.getElementById("aaa-my-status");
+    const cntEl = document.getElementById("aaa-online-counter");
+    const onlineCount = allPlayers.filter(isOnline).length;
+
+    if (cntEl) cntEl.textContent = "🟢 Online: " + onlineCount + " ta";
+    if (myEl) {
+      myEl.innerHTML = currentUser
+        ? 'Siz: <strong style="color:#4ade80;">🟢 Online</strong> (' + escapeHtml(currentUser) + ')'
+        : 'Holat: <span style="color:#facc15;">⚪ Mehmon</span>';
+    }
   }
 
   async function sendHeartbeat() {
@@ -1016,30 +1018,43 @@ setInterval(async()=>{
     renderStatusBar();
   }
 
-  async function refreshPlayers() {
+  async function refreshPlayers(forceDecorate = false) {
+    if (isFetchingPlayers) return;
     const sb = getSb();
     if (!sb || typeof sb.from !== "function") return;
+    isFetchingPlayers = true;
     try {
-      const { data, error } = await sb.from("players").select("*");
+      const { data, error } = await sb.from("players").select("u,last_seen");
       if (!error && Array.isArray(data)) {
         allPlayers = data;
         renderStatusBar();
-        decoratePlayersUI();
+        const sig = JSON.stringify(data.map(p => [p.u, isOnline(p), currentUser]));
+        if (forceDecorate || sig !== lastDecorateSig) {
+          lastDecorateSig = sig;
+          decoratePlayersUI();
+        }
       }
     } catch (_) {}
+    finally {
+      isFetchingPlayers = false;
+    }
   }
 
   function decoratePlayersUI() {
+    if (!allPlayers.length) return;
     const byKey = new Map();
     allPlayers.forEach((p) => {
-      const keys = [p.u, p.username, p.name].filter(Boolean).map((x) => String(x).toLowerCase());
-      keys.forEach((k) => byKey.set(k, p));
+      if (p && p.u) byKey.set(String(p.u).toLowerCase(), p);
     });
 
     const nodes = document.querySelectorAll("tr, li, .player-row, .player-card, [data-player], [data-user]");
-    nodes.forEach((el) => {
-      if (el.closest("#aaa-live-bar, #aaa-challenge-modal, #aaa-live-game-modal")) return;
+    let count = 0;
+    for (const el of nodes) {
+      if (count > 250) break;
+      if (el.closest("#aaa-live-bar, #aaa-challenge-modal, #aaa-live-game-modal")) continue;
       const text = (el.textContent || "").toLowerCase();
+      if (!text || text.length > 300) continue;
+
       let matched = null;
       for (const [k, p] of byKey.entries()) {
         if (k.length >= 2 && text.includes(k)) {
@@ -1047,9 +1062,10 @@ setInterval(async()=>{
           break;
         }
       }
-      if (!matched) return;
+      if (!matched) continue;
+      count++;
 
-      const uname = matched.u || matched.username || matched.name;
+      const uname = matched.u;
       const online = isOnline(matched);
 
       let badge = el.querySelector(".aaa-online-badge");
@@ -1059,27 +1075,29 @@ setInterval(async()=>{
         badge.style.cssText = "margin-left:8px;font-size:12px;font-weight:600;";
         el.appendChild(badge);
       }
-      badge.textContent = online ? "🟢 Online" : "⚪ Offline";
-      badge.style.color = online ? "#4ade80" : "#9ca3af";
+      const nextBadgeText = online ? "🟢 Online" : "⚪ Offline";
+      if (badge.textContent !== nextBadgeText) {
+        badge.textContent = nextBadgeText;
+        badge.style.color = online ? "#4ade80" : "#9ca3af";
+      }
 
       let btn = el.querySelector(".aaa-challenge-btn");
-      if (online && currentUser && uname && String(uname).toLowerCase() !== String(currentUser).toLowerCase()) {
-        if (!btn) {
-          btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "aaa-challenge-btn";
-          btn.textContent = "⚔️ Taklif";
-          btn.style.cssText = "margin-left:8px;padding:3px 9px;border-radius:6px;border:1px solid #d4af37;background:#261f12;color:#ffd54f;font-size:12px;cursor:pointer;";
-          btn.addEventListener("click", (e) => {
-            e.stopPropagation();
-            sendChallenge(uname);
-          });
-          el.appendChild(btn);
-        }
-      } else if (btn) {
+      const canChallenge = online && currentUser && String(uname).toLowerCase() !== String(currentUser).toLowerCase();
+      if (canChallenge && !btn) {
+        btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "aaa-challenge-btn";
+        btn.textContent = "⚔️ Taklif";
+        btn.style.cssText = "margin-left:8px;padding:3px 9px;border-radius:6px;border:1px solid #d4af37;background:#261f12;color:#ffd54f;font-size:12px;cursor:pointer;";
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          sendChallenge(uname);
+        });
+        el.appendChild(btn);
+      } else if (!canChallenge && btn) {
         btn.remove();
       }
-    });
+    }
   }
 
   async function sendChallenge(targetUser) {
@@ -1090,20 +1108,15 @@ setInterval(async()=>{
     }
     const sb = getSb();
     if (!sb) return;
-
-    const tc = prompt("Vaqt nazoratini kiriting (masalan: 5+0, 3+0, 10+0):", "5+0") || "5+0";
+    const tc = prompt("Vaqt nazoratini kiriting (5+0, 3+0, 10+0):", "5+0") || "5+0";
     const { error } = await sb.from("challenges").insert({
       from_user: currentUser,
       to_user: targetUser,
       time_control: tc.trim(),
       status: "pending"
     });
-
-    if (error) {
-      alert("Taklif yuborishda xato: " + error.message);
-    } else {
-      alert(targetUser + " ga (" + tc.trim() + ") o‘yin taklifi yuborildi!");
-    }
+    if (error) alert("Taklif xatosi: " + error.message);
+    else alert(targetUser + " ga taklif yuborildi!");
   }
 
   function showChallengeModal(ch) {
@@ -1111,7 +1124,7 @@ setInterval(async()=>{
     const modal = document.getElementById("aaa-challenge-modal");
     const txt = document.getElementById("aaa-challenge-text");
     if (!modal || !txt) return;
-    txt.innerHTML = "<strong>" + escapeHtml(ch.from_user) + "</strong> sizni <strong>" + escapeHtml(ch.time_control || "5+0") + "</strong> formatidagi partiyaga chaqirmoqda.";
+    txt.innerHTML = "<strong>" + escapeHtml(ch.from_user) + "</strong> sizni <strong>" + escapeHtml(ch.time_control || "5+0") + "</strong> o‘yinga chaqirmoqda.";
     modal.style.display = "flex";
   }
 
@@ -1141,7 +1154,7 @@ setInterval(async()=>{
     }).select().single();
 
     if (gErr || !game) {
-      alert("Jonli o‘yin yaratishda xato: " + (gErr ? gErr.message : ""));
+      alert("O‘yin yaratishda xato: " + (gErr ? gErr.message : ""));
       return;
     }
 
@@ -1167,12 +1180,10 @@ setInterval(async()=>{
     for (let r = 0; r < 8; r++) {
       let c = 0;
       for (const ch of (rows[r] || "")) {
-        if (ch >= "1" && ch <= "8") {
-          c += parseInt(ch, 10);
-        } else {
+        if (ch >= "1" && ch <= "8") c += parseInt(ch, 10);
+        else {
           const color = ch === ch.toUpperCase() ? "w" : "b";
-          const code = color + ch.toUpperCase();
-          if (r < 8 && c < 8) board[r][c] = code;
+          if (r < 8 && c < 8) board[r][c] = color + ch.toUpperCase();
           c++;
         }
       }
@@ -1196,18 +1207,9 @@ setInterval(async()=>{
       ? "w"
       : (String(activeGame.black_player).toLowerCase() === String(currentUser).toLowerCase() ? "b" : "spectator");
 
-    if (titleEl) {
-      titleEl.textContent = "♟️ " + activeGame.white_player + " vs " + activeGame.black_player + " (" + (activeGame.time_control || "5+0") + ")";
-    }
-    if (infoEl) {
-      const roleText = myColor === "w" ? "Siz: Oqlar" : (myColor === "b" ? "Siz: Qoralar" : "Tomoshabin");
-      infoEl.textContent = roleText + " • Navbat: " + (activeGame.turn === "w" ? "Oqlar" : "Qoralar");
-    }
-    if (statusEl) {
-      statusEl.textContent = activeGame.status === "finished"
-        ? "O‘yin yakunlandi. G‘olib: " + (activeGame.winner || "Durang")
-        : (activeGame.turn === myColor ? "Sizning yurisgingiz!" : "Raqib yurishi kutilmoqda...");
-    }
+    if (titleEl) titleEl.textContent = "♟️ " + activeGame.white_player + " vs " + activeGame.black_player;
+    if (infoEl) infoEl.textContent = (myColor === "w" ? "Siz: Oqlar" : myColor === "b" ? "Siz: Qoralar" : "Tomoshabin") + " • Navbat: " + (activeGame.turn === "w" ? "Oqlar" : "Qoralar");
+    if (statusEl) statusEl.textContent = activeGame.turn === myColor ? "Sizning yurisgingiz!" : "Raqib yurishi kutilmoqda...";
 
     const matrix = fenToBoard(activeGame.fen);
     boardEl.innerHTML = "";
@@ -1224,17 +1226,12 @@ setInterval(async()=>{
 
         const sq = document.createElement("div");
         sq.style.cssText = [
-          "display:flex",
-          "align-items:center",
-          "justify-content:center",
-          "font-size:clamp(22px,5vw,38px)",
-          "cursor:pointer",
+          "display:flex", "align-items:center", "justify-content:center",
+          "font-size:clamp(22px,5vw,38px)", "cursor:pointer",
           "background:" + (isSel ? "#b58900" : (isLight ? "#f0d9b5" : "#b58863")),
-          "color:" + (piece && piece[0] === "w" ? "#fff" : "#111"),
-          "text-shadow:" + (piece && piece[0] === "w" ? "0 1px 2px rgba(0,0,0,0.85)" : "none")
+          "color:" + (piece && piece[0] === "w" ? "#fff" : "#111")
         ].join(";");
         sq.textContent = piece ? (PIECE_UNICODE[piece] || "") : "";
-
         sq.addEventListener("click", () => handleSquareClick(alg, piece, myColor));
         boardEl.appendChild(sq);
       }
@@ -1243,8 +1240,7 @@ setInterval(async()=>{
 
   async function handleSquareClick(alg, piece, myColor) {
     if (!activeGame || activeGame.status !== "active") return;
-    if (myColor !== "w" && myColor !== "b") return;
-    if (activeGame.turn !== myColor) return;
+    if ((myColor !== "w" && myColor !== "b") || activeGame.turn !== myColor) return;
 
     if (!selectedSquare) {
       if (piece && piece[0] === myColor) {
@@ -1262,7 +1258,6 @@ setInterval(async()=>{
 
     const fromSq = selectedSquare;
     selectedSquare = null;
-
     let nextFen = activeGame.fen;
     let nextTurn = activeGame.turn === "w" ? "b" : "w";
 
@@ -1270,16 +1265,10 @@ setInterval(async()=>{
       try {
         chessEngine.load(activeGame.fen);
         const move = chessEngine.move({ from: fromSq, to: alg, promotion: "q" });
-        if (!move) {
-          renderLiveBoard();
-          return;
-        }
+        if (!move) { renderLiveBoard(); return; }
         nextFen = chessEngine.fen();
         nextTurn = chessEngine.turn();
-      } catch (_) {
-        renderLiveBoard();
-        return;
-      }
+      } catch (_) { renderLiveBoard(); return; }
     } else {
       const matrix = fenToBoard(activeGame.fen);
       const fc = "abcdefgh".indexOf(fromSq[0]);
@@ -1296,8 +1285,7 @@ setInterval(async()=>{
           if (!cell) empty++;
           else {
             if (empty) { out += empty; empty = 0; }
-            const ch = cell[1];
-            out += cell[0] === "w" ? ch.toUpperCase() : ch.toLowerCase();
+            out += cell[0] === "w" ? cell[1].toUpperCase() : cell[1].toLowerCase();
           }
         }
         if (empty) out += empty;
@@ -1326,7 +1314,7 @@ setInterval(async()=>{
 
     sb.channel("aaa-realtime-hub")
       .on("postgres_changes", { event: "*", schema: "public", table: "players" }, () => {
-        refreshPlayers();
+        refreshPlayers(false);
       })
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "challenges" }, (payload) => {
         const ch = payload.new;
@@ -1355,7 +1343,7 @@ setInterval(async()=>{
       .subscribe();
   }
 
-  document.addEventListener("DOMContentLoaded", () => {
+  window.addEventListener("load", () => {
     currentUser = detectCurrentUser();
     document.getElementById("aaa-decline-btn")?.addEventListener("click", () => respondChallenge(false));
     document.getElementById("aaa-accept-btn")?.addEventListener("click", () => respondChallenge(true));
@@ -1366,15 +1354,19 @@ setInterval(async()=>{
     });
 
     sendHeartbeat();
-    refreshPlayers();
+    refreshPlayers(true);
     setupRealtime();
 
     setInterval(sendHeartbeat, HEARTBEAT_MS);
     setInterval(() => {
-      currentUser = detectCurrentUser() || currentUser;
+      const nextUser = detectCurrentUser() || currentUser;
+      if (nextUser !== currentUser) {
+        currentUser = nextUser;
+        sendHeartbeat();
+      }
       renderStatusBar();
-      decoratePlayersUI();
-    }, 5000);
+      refreshPlayers(false);
+    }, 10000);
   });
 })();
 </script></body></html>
