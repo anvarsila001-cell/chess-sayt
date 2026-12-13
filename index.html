@@ -2170,7 +2170,7 @@ function updatePresenceCountsFromState(stateObj) {
       "5+0": "Blitz 5 min (5+0)",
       "3+2": "Blitz 3+2"
     };
-    return map[s] || s || "Umumiy";
+    return map[s] || s || "Rapid 10 min (10+0)";
   }
 
   function normTcCode(raw) {
@@ -2221,7 +2221,9 @@ function updatePresenceCountsFromState(stateObj) {
 
   function readPendingChamp() {
     try {
-      const p = JSON.parse(getStore(PENDING_CHAMP_KEY) || "null");
+      const raw = getStore(PENDING_CHAMP_KEY);
+      if (!raw) return null;
+      const p = JSON.parse(raw);
       return p && typeof p === "object" ? p : null;
     } catch (_) {
       return null;
@@ -2248,7 +2250,6 @@ function updatePresenceCountsFromState(stateObj) {
     return "10+0";
   }
 
-  // Faqat <td> katakchalari bor (sarlavha <th> bo'lmagan) o'yinchi qatorlarini qaytaradi
   function getTablePlayerRows() {
     return Array.from(document.querySelectorAll("table tr")).filter(
       (tr) => tr.querySelectorAll("td").length >= 2 && tr.querySelectorAll("th").length === 0
@@ -2305,6 +2306,15 @@ function updatePresenceCountsFromState(stateObj) {
     filtered.unshift(entry);
     hist[cleanPlayer] = filtered.slice(0, 30);
     writeChampHistory(hist);
+
+    // Chempionga keyingi turnir tashkil qilinguncha toj (👑) ham berib turamiz
+    const tcInput = document.getElementById("adminCrownTimeInput");
+    const customTc = tcInput && String(tcInput.value || "").trim() ? String(tcInput.value).trim() : code;
+    writeCrown({
+      champion: cleanPlayer,
+      timeControl: customTc
+    });
+
     return true;
   }
 
@@ -2449,6 +2459,20 @@ function updatePresenceCountsFromState(stateObj) {
     return cbs[0].parentElement;
   }
 
+  function handleSaveTimeTriggered() {
+    try {
+      const activeTc = getActiveTimeControl();
+      const first = getFirstPlacePlayer();
+      if (first && first.name) {
+        recordChampionTitle(first.name, activeTc, first.points);
+        writePendingChamp(null);
+      } else {
+        writePendingChamp({ tcCode: activeTc, at: Date.now() });
+      }
+      setTimeout(syncCrownAndChampionBadges, 200);
+    } catch (_) {}
+  }
+
   function bindAdminActions() {
     const addBtn = Array.from(document.querySelectorAll("button")).find((b) =>
       /turnir\s*qo/i.test((b.textContent || "").trim())
@@ -2458,28 +2482,34 @@ function updatePresenceCountsFromState(stateObj) {
       addBtn.addEventListener("click", () => {
         try {
           const chk = document.getElementById("adminCrownCheckbox");
-          if (!chk || !chk.checked) return;
-
           const tcInput = document.getElementById("adminCrownTimeInput");
           const writtenTc = tcInput ? String(tcInput.value || "").trim() : "";
           const first = getFirstPlacePlayer();
           const cur = readCrown();
 
-          writeCrown({
-            champion: first && first.name ? first.name : cur.champion,
-            timeControl: writtenTc || cur.timeControl
-          });
+          // Yangi turnir tashkil qilinganda toj yangi 1-o'rindagi g'olibga o'tadi
+          if (chk && chk.checked) {
+            writeCrown({
+              champion: first && first.name ? first.name : "",
+              timeControl: writtenTc || cur.timeControl
+            });
+          } else if (first && first.name && cur.champion && cur.champion !== first.name) {
+            writeCrown({
+              champion: first.name,
+              timeControl: writtenTc || cur.timeControl
+            });
+          }
 
           setTimeout(() => {
             const afterFirst = getFirstPlacePlayer();
             const latest = readCrown();
-            if (afterFirst && afterFirst.name) {
+            if (chk && chk.checked && afterFirst && afterFirst.name) {
               writeCrown({
                 champion: afterFirst.name,
                 timeControl: writtenTc || latest.timeControl
               });
             }
-            chk.checked = false;
+            if (chk) chk.checked = false;
             syncCrownAndChampionBadges();
           }, 400);
         } catch (_) {}
@@ -2491,19 +2521,8 @@ function updatePresenceCountsFromState(stateObj) {
     );
     if (saveTimeBtn && saveTimeBtn.dataset.synergyChampSaveBound !== "1") {
       saveTimeBtn.dataset.synergyChampSaveBound = "1";
-      saveTimeBtn.addEventListener("click", () => {
-        try {
-          const activeTc = getActiveTimeControl();
-          const first = getFirstPlacePlayer();
-          if (first && first.name) {
-            recordChampionTitle(first.name, activeTc, first.points);
-            writePendingChamp(null);
-          } else {
-            writePendingChamp({ tcCode: activeTc, at: Date.now() });
-          }
-          setTimeout(syncCrownAndChampionBadges, 250);
-        } catch (_) {}
-      });
+      saveTimeBtn.addEventListener("click", handleSaveTimeTriggered);
+      saveTimeBtn.addEventListener("pointerdown", handleSaveTimeTriggered);
     }
   }
 
@@ -2572,6 +2591,10 @@ function updatePresenceCountsFromState(stateObj) {
   }
 
   document.addEventListener("click", (e) => {
+    const btn = e.target && e.target.closest && e.target.closest("button");
+    if (btn && /vaqtini\s*saqlash|tugash\s*vaqt/i.test((btn.textContent || "").trim())) {
+      handleSaveTimeTriggered();
+    }
     if (e.target && e.target.closest && e.target.closest("a, button")) {
       setTimeout(syncCrownAndChampionBadges, 60);
     }
