@@ -2014,14 +2014,20 @@ function updatePresenceCountsFromState(stateObj) {
 <script>
 setInterval(() => {
   const endInput = document.getElementById("atour-end");
-  if (!endInput || document.getElementById("synergyIsCrownCheckbox")) return;
-  endInput.insertAdjacentHTML(
-    "afterend",
-    `<label style="display:inline-flex;align-items:center;gap:6px;color:#fbbf24;font-weight:700;cursor:pointer;padding:4px 8px;">
-      <input type="checkbox" id="synergyIsCrownCheckbox" style="accent-color:#fbbf24;cursor:pointer;">
+  if (!endInput || document.getElementById("synergyCrownWrap")) return;
+
+  const wrap = document.createElement("span");
+  wrap.id = "synergyCrownWrap";
+  wrap.style.cssText = "display:inline-flex;align-items:center;margin-left:10px;vertical-align:middle;flex-shrink:0;";
+
+  wrap.innerHTML = `
+    <label style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #fbbf24;border-radius:6px;background:rgba(251,191,36,0.12);color:#fbbf24;font-weight:700;font-size:13px;white-space:nowrap;cursor:pointer;">
+      <input type="checkbox" id="synergyIsCrownCheckbox" style="width:15px;height:15px;margin:0;accent-color:#fbbf24;cursor:pointer;">
       <span>👑 Toj turniri</span>
-    </label>`
-  );
-}, 1200);
+    </label>
+  `;
+
+  endInput.insertAdjacentElement("afterend", wrap);
+}, 600);
 </script>
 </body></html>
