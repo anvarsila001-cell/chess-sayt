@@ -2023,10 +2023,13 @@ function updatePresenceCountsFromState(stateObj) {
   const BANNER_ID = "synergyCrownPromoBanner";
   const SUPABASE_TABLE = "tournament_champion_state";
   const mem = {};
+
   let isSyncing = false;
-  let rafScheduled = false;
+  let rafId = null;
   let cloudPullStarted = false;
-  let lastPromoRenderedKey = "";
+  let lastPromoKey = "";
+
+  const CROWN_BG_DATA_URI = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='320' viewBox='0 0 640 320'%3E%3Cdefs%3E%3CradialGradient id='g' cx='50%25' cy='45%25' r='65%25'%3E%3Cstop offset='0%25' stop-color='%23fbbf24' stop-opacity='0.22'/%3E%3Cstop offset='55%25' stop-color='%2378350f' stop-opacity='0.12'/%3E%3Cstop offset='100%25' stop-color='%23090704' stop-opacity='0'/%3E%3C/radialGradient%3E%3Cpattern id='sq' width='48' height='48' patternUnits='userSpaceOnUse'%3E%3Crect x='0' y='0' width='24' height='24' fill='%23fbbf24' fill-opacity='0.045'/%3E%3Crect x='24' y='24' width='24' height='24' fill='%23fbbf24' fill-opacity='0.045'/%3E%3C/pattern%3E%3C/defs%3E%3Crect width='640' height='320' fill='url(%23sq)'/%3E%3Ccircle cx='320' cy='155' r='170' fill='url(%23g)'/%3E%3Cg transform='translate(260, 58)' fill='none' stroke='%23fbbf24' stroke-opacity='0.18' stroke-width='2.5' stroke-linejoin='round'%3E%3Cpath d='M12 72 L4 22 L38 46 L60 12 L82 46 L116 22 L108 72 Z'/%3E%3Crect x='14' y='78' width='92' height='12' rx='4'/%3E%3Ccircle cx='60' cy='6' r='4' fill='%23fbbf24' fill-opacity='0.22'/%3E%3Ccircle cx='4' cy='16' r='3.5' fill='%23fbbf24' fill-opacity='0.22'/%3E%3Ccircle cx='116' cy='16' r='3.5' fill='%23fbbf24' fill-opacity='0.22'/%3E%3C/g%3E%3C/svg%3E")`;
 
   function getStore(k) {
     try {
@@ -2320,15 +2323,25 @@ function updatePresenceCountsFromState(stateObj) {
           pointer-events: none;
         }
         #${BANNER_ID} {
+          position: relative;
+          overflow: hidden;
           margin: 14px 0 18px 0;
-          padding: 18px 20px;
-          border-radius: 14px;
+          padding: 20px 22px;
+          border-radius: 16px;
           border: 1px solid rgba(251, 191, 36, 0.65);
-          background: linear-gradient(145deg, rgba(45, 28, 5, 0.97), rgba(14, 10, 4, 0.99));
-          box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+          background-color: #110c05;
+          background-image:
+            linear-gradient(155deg, rgba(28, 17, 4, 0.86), rgba(10, 7, 3, 0.94)),
+            ${CROWN_BG_DATA_URI};
+          background-size: cover, 640px 320px;
+          background-position: center, center;
+          background-repeat: no-repeat, repeat;
+          box-shadow: 0 12px 30px rgba(0, 0, 0, 0.48);
           color: #f5f5f4;
         }
         .synergy-crown-top {
+          position: relative;
+          z-index: 1;
           display: flex;
           flex-direction: column;
           align-items: center;
@@ -2336,11 +2349,12 @@ function updatePresenceCountsFromState(stateObj) {
           gap: 6px;
           padding-bottom: 14px;
           margin-bottom: 14px;
-          border-bottom: 1px solid rgba(251, 191, 36, 0.24);
+          border-bottom: 1px solid rgba(251, 191, 36, 0.25);
         }
         .synergy-crown-icon-big {
-          font-size: 30px;
+          font-size: 32px;
           line-height: 1;
+          filter: drop-shadow(0 2px 8px rgba(251, 191, 36, 0.35));
         }
         .synergy-crown-tour-name {
           margin: 0;
@@ -2359,13 +2373,15 @@ function updatePresenceCountsFromState(stateObj) {
         .synergy-time-pill {
           padding: 5px 11px;
           border-radius: 8px;
-          background: rgba(251, 191, 36, 0.13);
+          background: rgba(15, 11, 5, 0.78);
           border: 1px solid rgba(251, 191, 36, 0.38);
           color: #fcd34d;
           font-size: 12px;
           font-weight: 600;
         }
         .synergy-crown-grid {
+          position: relative;
+          z-index: 1;
           display: grid;
           grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
           gap: 12px;
@@ -2373,8 +2389,8 @@ function updatePresenceCountsFromState(stateObj) {
         .synergy-crown-box {
           padding: 12px 14px;
           border-radius: 10px;
-          background: rgba(255, 255, 255, 0.03);
-          border: 1px solid rgba(251, 191, 36, 0.22);
+          background: rgba(12, 9, 4, 0.78);
+          border: 1px solid rgba(251, 191, 36, 0.24);
         }
         .synergy-crown-box-label {
           font-size: 11px;
@@ -2399,8 +2415,8 @@ function updatePresenceCountsFromState(stateObj) {
           align-items: center;
           padding: 4px 10px;
           border-radius: 999px;
-          background: rgba(251, 191, 36, 0.12);
-          border: 1px solid rgba(251, 191, 36, 0.35);
+          background: rgba(251, 191, 36, 0.14);
+          border: 1px solid rgba(251, 191, 36, 0.36);
           color: #fef3c7;
           font-size: 12px;
           font-weight: 600;
@@ -2435,6 +2451,41 @@ function updatePresenceCountsFromState(stateObj) {
       `;
       (document.head || document.documentElement).appendChild(s);
     } catch (_) {}
+  }
+
+  function isMainHomeScreen() {
+    const hash = String(window.location.hash || "").trim().toLowerCase();
+    if (!hash || hash === "#" || hash === "#/" || hash === "#home" || hash === "#main") {
+      // Agar sahifada turnir jadvali, admin panel, o'yin taxtasi yoki boshqa bo'lim ochiq bo'lsa, bosh sahifa emas
+      const bodyTxt = String(document.body?.innerText || "");
+      const isAdminOpen = Boolean(document.getElementById("atour-end") || /admin\s*panel/i.test(hash));
+      const isBoardOpen = Boolean(document.querySelector("chess-board, .chessboard, [data-board], canvas.board"));
+      const isTourTabActive = Boolean(
+        document.querySelector("button[data-tctab].on, button[data-tctab].active, .tab.on, .tab.active")
+      );
+      if (isAdminOpen || isBoardOpen || isTourTabActive) return false;
+      if (/turnir\s*jadvali|qatnashish/i.test(hash)) return false;
+      if (hash.startsWith("#p/")) return false;
+      return true;
+    }
+    return false;
+  }
+
+  function findMainMenuMountTarget() {
+    if (!isMainHomeScreen()) return null;
+
+    const candidates = [
+      document.getElementById("home"),
+      document.querySelector(".home-view"),
+      document.querySelector("[data-view='home']"),
+      document.querySelector("main"),
+      document.getElementById("app")
+    ];
+
+    for (const el of candidates) {
+      if (el) return el;
+    }
+    return null;
   }
 
   function getActiveTimeControl() {
@@ -2490,9 +2541,7 @@ function updatePresenceCountsFromState(stateObj) {
       if (!holder) continue;
       const firstToken = String(holder.textContent || "").trim().split(/\s+/)[0];
       const txt = displayName(firstToken || holder.textContent);
-      if (txt) {
-        nicks.push(txt);
-      }
+      if (txt) nicks.push(txt);
     }
     return [...new Set(nicks)];
   }
@@ -2500,9 +2549,7 @@ function updatePresenceCountsFromState(stateObj) {
   function getFirstPlacePlayer() {
     const standings = getStandingsSnapshot();
     for (const item of standings) {
-      if (/^1\b/.test(item.rank)) {
-        return item;
-      }
+      if (/^1\b/.test(item.rank)) return item;
     }
     return standings[0] || null;
   }
@@ -2536,7 +2583,6 @@ function updatePresenceCountsFromState(stateObj) {
     hist[cleanPlayer] = filtered.slice(0, 30);
     writeChampHistory(hist);
     writeCurrentChampion(cleanPlayer);
-
     return true;
   }
 
@@ -2566,48 +2612,22 @@ function updatePresenceCountsFromState(stateObj) {
     return { startVal, endVal };
   }
 
-  function findMainMenuMountTarget() {
-    const hash = String(window.location.hash || "");
-    if (hash.startsWith("#p/")) return null;
-
-    const candidates = [
-      document.getElementById("home"),
-      document.querySelector(".home-view"),
-      document.querySelector("[data-view='home']"),
-      document.querySelector("main"),
-      document.getElementById("app"),
-      document.body
-    ];
-
-    for (const el of candidates) {
-      if (el) return el;
-    }
-    return document.body;
-  }
-
   function renderMainMenuCrownPromo(standings, crown) {
     try {
       const existing = document.getElementById(BANNER_ID);
       const meta = readCrownTourMeta();
       const hasCrownActive = Boolean(meta && meta.active);
-
-      if (!hasCrownActive) {
-        if (existing) existing.remove();
-        lastPromoRenderedKey = "";
-        return;
-      }
-
       const mount = findMainMenuMountTarget();
-      if (!mount) {
+
+      if (!hasCrownActive || !mount) {
         if (existing) existing.remove();
-        lastPromoRenderedKey = "";
+        lastPromoKey = "";
         return;
       }
 
       const tourName = (meta && meta.title) || "Toj Turniri";
       const rawTime = (meta && meta.timeControl) || crown.timeControl || getActiveTimeControl();
       const timeControlText = formatTcLabel(rawTime);
-
       const startTime = (meta && meta.startTime) || "Belgilanmagan";
       const endTime = (meta && meta.endTime) || "Belgilanmagan";
 
@@ -2626,8 +2646,8 @@ function updatePresenceCountsFromState(stateObj) {
         .map((n) => displayName(n))
         .filter((n) => n && cleanName(n) !== tojdorClean);
 
-      const stateKey = JSON.stringify({
-        mountId: mount.id || mount.tagName,
+      const nextKey = JSON.stringify({
+        mountKey: mount.id || mount.tagName,
         tourName,
         timeControlText,
         startTime,
@@ -2636,14 +2656,12 @@ function updatePresenceCountsFromState(stateObj) {
         challengerNicks
       });
 
-      if (existing && existing.parentElement === mount && lastPromoRenderedKey === stateKey) {
+      if (existing && existing.parentElement === mount && lastPromoKey === nextKey) {
         return;
       }
 
       const challengersHtml = challengerNicks.length
-        ? challengerNicks
-            .map((nick) => `<span class="synergy-challenger-chip">⚔️ ${nick}</span>`)
-            .join("")
+        ? challengerNicks.map((nick) => `<span class="synergy-challenger-chip">⚔️ ${nick}</span>`).join("")
         : `<span style="opacity:.72; font-size:12px;">Da’vogarlar ro‘yxati shakllanmoqda</span>`;
 
       const nextHtml = `
@@ -2668,7 +2686,7 @@ function updatePresenceCountsFromState(stateObj) {
         </div>
       `;
 
-      lastPromoRenderedKey = stateKey;
+      lastPromoKey = nextKey;
 
       if (existing) {
         if (existing.parentElement !== mount) {
@@ -2737,7 +2755,7 @@ function updatePresenceCountsFromState(stateObj) {
     } catch (_) {}
   }
 
-  function syncCrownAndChampionBadges() {
+  function syncBadgesAndUi() {
     if (isSyncing) return;
     isSyncing = true;
     try {
@@ -2747,8 +2765,7 @@ function updatePresenceCountsFromState(stateObj) {
 
       if (pending && first && first.cleanName) {
         const tcToRecord = getActiveTimeControl() || pending.tcCode || "10+0";
-        const recorded = recordChampionTitle(first.cleanName, tcToRecord, first.points);
-        if (recorded) {
+        if (recordChampionTitle(first.cleanName, tcToRecord, first.points)) {
           writePendingChamp(null);
         }
       }
@@ -2823,11 +2840,10 @@ function updatePresenceCountsFromState(stateObj) {
   }
 
   function scheduleSync() {
-    if (rafScheduled || isSyncing) return;
-    rafScheduled = true;
-    requestAnimationFrame(() => {
-      rafScheduled = false;
-      syncCrownAndChampionBadges();
+    if (isSyncing || rafId !== null) return;
+    rafId = requestAnimationFrame(() => {
+      rafId = null;
+      syncBadgesAndUi();
     });
   }
 
@@ -2877,7 +2893,64 @@ function updatePresenceCountsFromState(stateObj) {
     return "Toj Turniri";
   }
 
-  function bindAdminActions() {
+  function bindAdminControlsOnce() {
+    addStyle();
+
+    const endEl = document.getElementById("atour-end");
+    if (endEl && !document.getElementById("adminCrownInline")) {
+      const lbl = document.createElement("label");
+      lbl.id = "adminCrownInline";
+      lbl.innerHTML = `<input type="checkbox" id="adminCrownCheckbox"><span>👑 Toj turniri</span>`;
+      endEl.insertAdjacentElement("afterend", lbl);
+
+      const tcInput = document.createElement("input");
+      tcInput.type = "text";
+      tcInput.id = "adminCrownTimeInput";
+      tcInput.placeholder = "Vaqt (mas: 10+5)";
+      const saved = readCrown();
+      if (saved.timeControl) tcInput.value = saved.timeControl;
+      lbl.insertAdjacentElement("afterend", tcInput);
+    }
+
+    const cbs = Array.from(document.querySelectorAll('input[type="checkbox"]')).filter(
+      (c) => c.id !== "adminCrownCheckbox"
+    );
+
+    if (cbs.length > 0) {
+      const box = findPlayersBox(cbs);
+      if (box && !box.querySelector(".admin-players-toggle")) {
+        Array.from(document.querySelectorAll(".admin-players-toggle")).forEach((oldBtn) => {
+          if (!box.contains(oldBtn)) {
+            if (oldBtn.parentElement) oldBtn.parentElement.classList.remove("admin-players-collapsed");
+            oldBtn.remove();
+          }
+        });
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "admin-players-toggle";
+
+        const refreshLabel = () => {
+          const cnt = cbs.filter((c) => c.checked).length;
+          btn.innerHTML = `<span>${cnt ? `${cnt} ta o‘yinchi tanlandi` : "O‘yinchilarni tanlash"}</span><span>⌄</span>`;
+        };
+
+        refreshLabel();
+        box.classList.add("admin-players-collapsed");
+
+        btn.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const isCollapsed = box.classList.toggle("admin-players-collapsed");
+          const arrow = btn.querySelector("span:last-child");
+          if (arrow) arrow.textContent = isCollapsed ? "⌄" : "⌃";
+        });
+
+        box.addEventListener("change", refreshLabel);
+        box.prepend(btn);
+      }
+    }
+
     const addBtn = Array.from(document.querySelectorAll("button")).find((b) =>
       /turnir\s*qo/i.test((b.textContent || "").trim())
     );
@@ -2931,7 +3004,7 @@ function updatePresenceCountsFromState(stateObj) {
                 });
               }
               chk.checked = false;
-              lastPromoRenderedKey = "";
+              lastPromoKey = "";
               scheduleSync();
             }, 250);
           }
@@ -2948,101 +3021,28 @@ function updatePresenceCountsFromState(stateObj) {
     }
   }
 
-  function tick() {
-    if (isSyncing) return;
-    try {
-      addStyle();
-      pullFromCloudOnce();
-
-      const endEl = document.getElementById("atour-end");
-      if (endEl && !document.getElementById("adminCrownInline")) {
-        const lbl = document.createElement("label");
-        lbl.id = "adminCrownInline";
-        lbl.innerHTML = `<input type="checkbox" id="adminCrownCheckbox"><span>👑 Toj turniri</span>`;
-        endEl.insertAdjacentElement("afterend", lbl);
-
-        const tcInput = document.createElement("input");
-        tcInput.type = "text";
-        tcInput.id = "adminCrownTimeInput";
-        tcInput.placeholder = "Vaqt (mas: 10+5)";
-        const saved = readCrown();
-        if (saved.timeControl) tcInput.value = saved.timeControl;
-        lbl.insertAdjacentElement("afterend", tcInput);
-      }
-
-      const cbs = Array.from(document.querySelectorAll('input[type="checkbox"]')).filter(
-        (c) => c.id !== "adminCrownCheckbox"
-      );
-
-      if (cbs.length > 0) {
-        const box = findPlayersBox(cbs);
-        if (box && !box.querySelector(".admin-players-toggle")) {
-          Array.from(document.querySelectorAll(".admin-players-toggle")).forEach((oldBtn) => {
-            if (!box.contains(oldBtn)) {
-              if (oldBtn.parentElement) oldBtn.parentElement.classList.remove("admin-players-collapsed");
-              oldBtn.remove();
-            }
-          });
-
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "admin-players-toggle";
-
-          const refreshLabel = () => {
-            const cnt = cbs.filter((c) => c.checked).length;
-            btn.innerHTML = `<span>${cnt ? `${cnt} ta o‘yinchi tanlandi` : "O‘yinchilarni tanlash"}</span><span>⌄</span>`;
-          };
-
-          refreshLabel();
-          box.classList.add("admin-players-collapsed");
-
-          btn.addEventListener("click", (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            const isCollapsed = box.classList.toggle("admin-players-collapsed");
-            const arrow = btn.querySelector("span:last-child");
-            if (arrow) arrow.textContent = isCollapsed ? "⌄" : "⌃";
-          });
-
-          box.addEventListener("change", refreshLabel);
-          box.prepend(btn);
-        }
-      }
-
-      bindAdminActions();
-      scheduleSync();
-    } catch (_) {}
-  }
-
-  let observer = null;
-  function startObserver() {
-    if (observer || !document.body) return;
-    observer = new MutationObserver((mutations) => {
+  function startLightweightObserver() {
+    if (!document.body) return;
+    const obs = new MutationObserver((mutations) => {
       if (isSyncing) return;
       for (const m of mutations) {
-        const target = m.target;
+        const el = m.target && m.target.nodeType === 1 ? m.target : m.target?.parentElement;
+        if (!el) continue;
         if (
-          target &&
-          target.nodeType === 1 &&
-          (target.classList?.contains("synergy-champ-tag") ||
-            target.classList?.contains("synergy-crown-badge") ||
-            target.id === "synergyProfileChampHistory" ||
-            target.id === BANNER_ID ||
-            target.closest?.(`#${BANNER_ID}`) ||
-            target.closest?.("#synergyProfileChampHistory"))
+          el.id === BANNER_ID ||
+          el.id === "synergyProfileChampHistory" ||
+          el.classList?.contains("synergy-champ-tag") ||
+          el.classList?.contains("synergy-crown-badge") ||
+          el.closest?.(`#${BANNER_ID}, #synergyProfileChampHistory`)
         ) {
-          return;
+          continue;
         }
+        bindAdminControlsOnce();
+        scheduleSync();
+        break;
       }
-      scheduleSync();
     });
-    observer.observe(document.body, { childList: true, subtree: true });
-  }
-
-  if (document.body) {
-    startObserver();
-  } else {
-    document.addEventListener("DOMContentLoaded", startObserver);
+    obs.observe(document.body, { childList: true, subtree: true });
   }
 
   document.addEventListener("click", (e) => {
@@ -3051,17 +3051,34 @@ function updatePresenceCountsFromState(stateObj) {
       handleSaveTimeTriggered();
     }
     if (e.target && e.target.closest && e.target.closest("a, button")) {
-      setTimeout(scheduleSync, 50);
+      setTimeout(() => {
+        bindAdminControlsOnce();
+        scheduleSync();
+      }, 60);
     }
   });
 
   window.addEventListener("hashchange", () => {
-    lastPromoRenderedKey = "";
-    setTimeout(tick, 60);
+    lastPromoKey = "";
+    setTimeout(() => {
+      bindAdminControlsOnce();
+      scheduleSync();
+    }, 60);
   });
 
-  tick();
-  setInterval(tick, 3000);
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => {
+      bindAdminControlsOnce();
+      pullFromCloudOnce();
+      scheduleSync();
+      startLightweightObserver();
+    });
+  } else {
+    bindAdminControlsOnce();
+    pullFromCloudOnce();
+    scheduleSync();
+    startLightweightObserver();
+  }
 })();
 </script>
 </body></html>
