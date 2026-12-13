@@ -2019,7 +2019,7 @@ function updatePresenceCountsFromState(stateObj) {
   const CURRENT_CHAMP_KEY = "synergyCurrentChampion_v1";
   const PENDING_CHAMP_KEY = "synergyPendingChampion_v1";
   const CROWN_TOUR_META_KEY = "synergyCrownTournamentMeta_v1";
-  const STYLE_ID = "synergyFullCompleteStyle";
+  const STYLE_ID = "synergyZeroFlickerCrownStyle";
   const BANNER_ID = "synergyCrownPromoBanner";
   const SUPABASE_TABLE = "tournament_champion_state";
 
@@ -2027,6 +2027,9 @@ function updatePresenceCountsFromState(stateObj) {
   const CUSTOM_BG_URL = "";
 
   const mem = {};
+  let isApplying = false;
+  let rafScheduled = false;
+  let tableWatcher = null;
   let cloudPullStarted = false;
   let lastBannerHtml = "";
   let lastProfileHtml = "";
@@ -2215,7 +2218,7 @@ function updatePresenceCountsFromState(stateObj) {
       if (data.champion_history && typeof data.champion_history === "object") {
         setVal(CHAMP_HISTORY_KEY, JSON.stringify(data.champion_history));
       }
-      runAllSync();
+      scheduleNow();
     } catch (_) {}
   }
 
@@ -2314,7 +2317,7 @@ function updatePresenceCountsFromState(stateObj) {
         cursor: pointer;
       }
       .synergy-champ-tag {
-        display: inline-flex;
+        display: inline-flex !important;
         align-items: center;
         gap: 4px;
         margin-left: 6px;
@@ -2327,16 +2330,22 @@ function updatePresenceCountsFromState(stateObj) {
         font-weight: 700;
         line-height: 1.2;
         vertical-align: middle;
+        opacity: 1 !important;
+        visibility: visible !important;
+        transition: none !important;
         pointer-events: none;
         user-select: none;
       }
       .synergy-crown-badge {
-        display: inline-flex;
+        display: inline-flex !important;
         align-items: center;
         margin-left: 6px;
         font-size: 14px;
         line-height: 1;
         vertical-align: middle;
+        opacity: 1 !important;
+        visibility: visible !important;
+        transition: none !important;
         pointer-events: none;
         user-select: none;
       }
@@ -2354,6 +2363,15 @@ function updatePresenceCountsFromState(stateObj) {
         background-repeat: no-repeat;
         box-shadow: 0 14px 34px rgba(0, 0, 0, 0.58);
         color: #f5f5f4;
+        opacity: 1 !important;
+        visibility: visible !important;
+        transition: none !important;
+      }
+      #${BANNER_ID}.synergy-banner-hidden {
+        display: none !important;
+      }
+      #${BANNER_ID}.synergy-banner-visible {
+        display: block !important;
       }
       .synergy-crown-top {
         display: flex;
@@ -2461,34 +2479,36 @@ function updatePresenceCountsFromState(stateObj) {
     `;
   }
 
-  function isVisibleElement(el) {
+  function isReallyVisible(el) {
     if (!el) return false;
-    const style = window.getComputedStyle(el);
-    if (style.display === "none" || style.visibility === "hidden" || parseFloat(style.opacity) === 0) {
+    const cs = window.getComputedStyle(el);
+    if (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) === 0) {
       return false;
     }
-    const rect = el.getBoundingClientRect();
-    return rect.width > 0 && rect.height > 0;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
   }
 
   function isOnHomeScreen() {
     const h = String(window.location.hash || "").trim().toLowerCase();
     if (h.startsWith("#p/")) return false;
     if (/admin|tour|turnir|jadval|qatnash|board|game|play|match/i.test(h)) return false;
-    if (document.querySelector("chess-board, .chessboard, [data-board], canvas.board")) return false;
+
+    const boardEl = document.querySelector("chess-board, .chessboard, [data-board], canvas.board");
+    if (boardEl && isReallyVisible(boardEl)) return false;
 
     const adminEl = document.getElementById("atour-end");
-    if (adminEl && isVisibleElement(adminEl)) return false;
+    if (adminEl && isReallyVisible(adminEl)) return false;
 
     const homeEl = document.getElementById("home") || document.querySelector(".home-view, [data-view='home']");
     if (homeEl) {
-      return isVisibleElement(homeEl);
+      return isReallyVisible(homeEl);
     }
 
-    const hasStandingsTable = Array.from(document.querySelectorAll("table")).some(
-      (t) => !t.closest(`#${BANNER_ID}`) && isVisibleElement(t) && t.querySelectorAll("td").length >= 4
+    const visibleStandings = Array.from(document.querySelectorAll("table")).some(
+      (t) => !t.closest(`#${BANNER_ID}`) && isReallyVisible(t) && t.querySelectorAll("td").length >= 4
     );
-    if (hasStandingsTable) return false;
+    if (visibleStandings) return false;
 
     return true;
   }
@@ -2643,11 +2663,11 @@ function updatePresenceCountsFromState(stateObj) {
       } else {
         writePendingChamp({ tcCode: activeTc, at: Date.now() });
       }
-      runAllSync();
+      scheduleNow();
     } catch (_) {}
   }
 
-  function keepTableBadgesAlive(crown, champOwner, hist) {
+  function lockTableBadges(crown, champOwner, hist) {
     const activeCrownOwner = normName(crown.champion);
     const rows = getTableRows();
 
@@ -2705,7 +2725,7 @@ function updatePresenceCountsFromState(stateObj) {
     }
   }
 
-  function keepHomeBannerAlive(standings, crown) {
+  function lockHomeBanner(standings, crown) {
     const meta = readCrownTourMeta();
     const active = Boolean(meta && meta.active);
     const onHome = isOnHomeScreen();
@@ -2713,8 +2733,9 @@ function updatePresenceCountsFromState(stateObj) {
     let banner = document.getElementById(BANNER_ID);
 
     if (!active || !onHome || !mount) {
-      if (banner && banner.style.display !== "none") {
-        banner.style.display = "none";
+      if (banner) {
+        banner.classList.remove("synergy-banner-visible");
+        banner.classList.add("synergy-banner-hidden");
       }
       return;
     }
@@ -2727,9 +2748,8 @@ function updatePresenceCountsFromState(stateObj) {
       mount.prepend(banner);
     }
 
-    if (banner.style.display !== "block") {
-      banner.style.display = "block";
-    }
+    banner.classList.remove("synergy-banner-hidden");
+    banner.classList.add("synergy-banner-visible");
 
     const tableNames = standings.map((s) => s.name);
     const tourName = (meta && meta.title) || "Toj Turniri";
@@ -2778,7 +2798,7 @@ function updatePresenceCountsFromState(stateObj) {
     }
   }
 
-  function keepProfileHistoryAlive(hist) {
+  function lockProfileHistory(hist) {
     const hash = String(window.location.hash || "");
     const m = hash.match(/#p\/([^/?#]+)/i);
     const app = document.getElementById("app") || document.body;
@@ -2908,8 +2928,8 @@ function updatePresenceCountsFromState(stateObj) {
     const addBtn = Array.from(document.querySelectorAll("button")).find((b) =>
       /turnir\s*qo/i.test((b.textContent || "").trim())
     );
-    if (addBtn && addBtn.dataset.synergyFullAddBound !== "1") {
-      addBtn.dataset.synergyFullAddBound = "1";
+    if (addBtn && addBtn.dataset.synergyZeroFlickerAdd !== "1") {
+      addBtn.dataset.synergyZeroFlickerAdd = "1";
       addBtn.addEventListener("click", () => {
         try {
           const chk = document.getElementById("adminCrownCheckbox");
@@ -2961,7 +2981,7 @@ function updatePresenceCountsFromState(stateObj) {
 
             chk.checked = false;
             lastBannerHtml = "";
-            runAllSync();
+            scheduleNow();
           }, 250);
         } catch (_) {}
       });
@@ -2970,13 +2990,33 @@ function updatePresenceCountsFromState(stateObj) {
     const saveBtn = Array.from(document.querySelectorAll("button")).find((b) =>
       /vaqtini\s*saqlash|tugash\s*vaqt/i.test((b.textContent || "").trim())
     );
-    if (saveBtn && saveBtn.dataset.synergyFullSaveBound !== "1") {
-      saveBtn.dataset.synergyFullSaveBound = "1";
+    if (saveBtn && saveBtn.dataset.synergyZeroFlickerSave !== "1") {
+      saveBtn.dataset.synergyZeroFlickerSave = "1";
       saveBtn.addEventListener("click", handleSaveTimeTriggered);
     }
   }
 
-  function runAllSync() {
+  function observeTables() {
+    const tables = Array.from(document.querySelectorAll("table")).filter(
+      (t) => !t.closest(`#${BANNER_ID}`)
+    );
+    if (!tables.length) return;
+    if (!tableWatcher) {
+      tableWatcher = new MutationObserver(() => {
+        if (!isApplying) scheduleNow();
+      });
+    }
+    tables.forEach((t) => {
+      if (t.dataset.synergyWatched !== "1") {
+        t.dataset.synergyWatched = "1";
+        tableWatcher.observe(t, { childList: true, subtree: true });
+      }
+    });
+  }
+
+  function applyZeroFlickerPass() {
+    if (isApplying) return;
+    isApplying = true;
     try {
       injectStyles();
       bindAdminControls();
@@ -3004,15 +3044,28 @@ function updatePresenceCountsFromState(stateObj) {
         }
       }
 
-      keepTableBadgesAlive(crown, champOwner, hist);
-      keepHomeBannerAlive(standings, crown);
-      keepProfileHistoryAlive(hist);
-    } catch (_) {}
+      lockTableBadges(crown, champOwner, hist);
+      lockHomeBanner(standings, crown);
+      lockProfileHistory(hist);
+      observeTables();
+    } catch (_) {
+    } finally {
+      isApplying = false;
+    }
+  }
+
+  function scheduleNow() {
+    if (rafScheduled) return;
+    rafScheduled = true;
+    requestAnimationFrame(() => {
+      rafScheduled = false;
+      applyZeroFlickerPass();
+    });
   }
 
   pullFromCloudOnce();
-  runAllSync();
-  setInterval(runAllSync, 800);
+  applyZeroFlickerPass();
+  setInterval(scheduleNow, 250);
 })();
 </script>
 </body></html>
