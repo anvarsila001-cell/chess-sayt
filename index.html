@@ -2013,12 +2013,15 @@ function updatePresenceCountsFromState(stateObj) {
 })();
 <script>
 setInterval(() => {
-  const endInput = document.getElementById("atour-end");
-  if (!endInput || document.getElementById("synergyCrownWrap")) return;
+  if (document.getElementById("synergyCrownWrap")) return;
+  const addBtn = [...document.querySelectorAll("button")].find(b =>
+    /turnir\s*qo/i.test((b.textContent || "").trim())
+  );
+  if (!addBtn) return;
 
   const wrap = document.createElement("span");
   wrap.id = "synergyCrownWrap";
-  wrap.style.cssText = "display:inline-flex;align-items:center;margin-left:10px;vertical-align:middle;flex-shrink:0;";
+  wrap.style.cssText = "display:inline-flex;align-items:center;margin-right:10px;vertical-align:middle;flex-shrink:0;";
 
   wrap.innerHTML = `
     <label style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #fbbf24;border-radius:6px;background:rgba(251,191,36,0.12);color:#fbbf24;font-weight:700;font-size:13px;white-space:nowrap;cursor:pointer;">
@@ -2027,7 +2030,7 @@ setInterval(() => {
     </label>
   `;
 
-  endInput.insertAdjacentElement("afterend", wrap);
+  addBtn.insertAdjacentElement("beforebegin", wrap);
 }, 800);
 </script>
 </body></html>
