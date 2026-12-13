@@ -2022,14 +2022,24 @@ function updatePresenceCountsFromState(stateObj) {
   const STYLE_ID = "synergyChampionAndClassicStyle";
   const BANNER_ID = "synergyCrownPromoBanner";
   const SUPABASE_TABLE = "tournament_champion_state";
-  const mem = {};
 
+  // Agar rasmni loyihaga fayl qilib saqlagan bo'lsangiz, shu yerga yo'lini yozing (mas: "./crown-bg.jpg")
+  const CUSTOM_BG_IMAGE_URL = "";
+
+  const mem = {};
   let isSyncing = false;
   let cloudPullStarted = false;
-  let lastPromoKey = "";
+  let lastPromoSignature = "";
 
-  // Reklama orqa foniga chiroyli qirollik toji, nur va shaxmat naqshi tushirilgan rasm
-  const ROYAL_BG_IMAGE = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='360' viewBox='0 0 900 360'%3E%3Cdefs%3E%3CradialGradient id='goldGlow' cx='50%25' cy='48%25' r='55%25'%3E%3Cstop offset='0%25' stop-color='%23f59e0b' stop-opacity='0.34'/%3E%3Cstop offset='50%25' stop-color='%23b45309' stop-opacity='0.14'/%3E%3Cstop offset='100%25' stop-color='%23090603' stop-opacity='0'/%3E%3C/radialGradient%3E%3ClinearGradient id='crownFill' x1='0%25' y1='0%25' x2='0%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%23fde68a' stop-opacity='0.28'/%3E%3Cstop offset='100%25' stop-color='%23d97706' stop-opacity='0.08'/%3E%3C/linearGradient%3E%3Cpattern id='chessTile' width='64' height='64' patternUnits='userSpaceOnUse'%3E%3Crect x='0' y='0' width='32' height='32' fill='%23fbbf24' fill-opacity='0.04'/%3E%3Crect x='32' y='32' width='32' height='32' fill='%23fbbf24' fill-opacity='0.04'/%3E%3C/pattern%3E%3C/defs%3E%3Crect width='900' height='360' fill='url(%23chessTile)'/%3E%3Cellipse cx='450' cy='180' rx='390' ry='155' fill='url(%23goldGlow)'/%3E%3Cg transform='translate(350, 58)' fill='url(%23crownFill)' stroke='%23fbbf24' stroke-opacity='0.30' stroke-width='3' stroke-linejoin='round'%3E%3Cpath d='M22 145 L6 42 L68 92 L100 22 L132 92 L194 42 L178 145 Z'/%3E%3Crect x='24' y='157' width='152' height='22' rx='6'/%3E%3Ccircle cx='100' cy='12' r='8' fill='%23fde68a' fill-opacity='0.35'/%3E%3Ccircle cx='6' cy='32' r='6.5' fill='%23fde68a' fill-opacity='0.35'/%3E%3Ccircle cx='194' cy='32' r='6.5' fill='%23fde68a' fill-opacity='0.35'/%3E%3C/g%3E%3Cg transform='translate(85, 86)' fill='none' stroke='%23fbbf24' stroke-opacity='0.14' stroke-width='2'%3E%3Cpath d='M12 90 L4 30 L42 60 L62 14 L82 60 L120 30 L112 90 Z'/%3E%3Crect x='14' y='98' width='96' height='14' rx='4'/%3E%3C/g%3E%3Cg transform='translate(700, 86)' fill='none' stroke='%23fbbf24' stroke-opacity='0.14' stroke-width='2'%3E%3Cpath d='M12 90 L4 30 L42 60 L62 14 L82 60 L120 30 L112 90 Z'/%3E%3Crect x='14' y='98' width='96' height='14' rx='4'/%3E%3C/g%3E%3C/svg%3E")`;
+  const CHESS_KING_QUEEN_BG = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='960' height='420' viewBox='0 0 960 420'%3E%3Cdefs%3E%3CradialGradient id='spot' cx='50%25' cy='46%25' r='48%25'%3E%3Cstop offset='0%25' stop-color='%23f59e0b' stop-opacity='0.36'/%3E%3Cstop offset='60%25' stop-color='%2378350f' stop-opacity='0.14'/%3E%3Cstop offset='100%25' stop-color='%23070503' stop-opacity='0'/%3E%3C/radialGradient%3E%3ClinearGradient id='goldPiece' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%23fef08a' stop-opacity='0.55'/%3E%3Cstop offset='50%25' stop-color='%23f59e0b' stop-opacity='0.35'/%3E%3Cstop offset='100%25' stop-color='%2392400e' stop-opacity='0.18'/%3E%3C/linearGradient%3E%3ClinearGradient id='silverPiece' x1='0%25' y1='0%25' x2='0%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%23e2e8f0' stop-opacity='0.22'/%3E%3Cstop offset='100%25' stop-color='%23475569' stop-opacity='0.08'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='960' height='420' fill='%23090603'/%3E%3Cellipse cx='480' cy='190' rx='430' ry='175' fill='url(%23spot)'/%3E%3Cg opacity='0.22'%3E%3Cpolygon points='120,350 840,350 740,265 220,265' fill='%23fbbf24' fill-opacity='0.08'/%3E%3Cline x1='220' y1='265' x2='120' y2='350' stroke='%23fbbf24' stroke-width='1.5'/%3E%3Cline x1='350' y1='265' x2='293' y2='350' stroke='%23fbbf24' stroke-width='1.5'/%3E%3Cline x1='480' y1='265' x2='480' y2='350' stroke='%23fbbf24' stroke-width='1.5'/%3E%3Cline x1='610' y1='265' x2='667' y2='350' stroke='%23fbbf24' stroke-width='1.5'/%3E%3Cline x1='740' y1='265' x2='840' y2='350' stroke='%23fbbf24' stroke-width='1.5'/%3E%3Cline x1='195' y1='286' x2='765' y2='286' stroke='%23fbbf24' stroke-width='1.5'/%3E%3Cline x1='165' y1='312' x2='795' y2='312' stroke='%23fbbf24' stroke-width='1.5'/%3E%3C/g%3E%3Cg transform='translate(230,248) rotate(-72)' fill='url(%23silverPiece)' stroke='%23cbd5e1' stroke-opacity='0.22' stroke-width='2'%3E%3Cellipse cx='24' cy='8' rx='22' ry='9'/%3E%3Cpath d='M10,14 L38,14 L32,58 L16,58 Z'/%3E%3Ccircle cx='24' cy='68' r='13'/%3E%3C/g%3E%3Cg transform='translate(675,232) rotate(76)' fill='url(%23silverPiece)' stroke='%23cbd5e1' stroke-opacity='0.22' stroke-width='2'%3E%3Cellipse cx='24' cy='8' rx='22' ry='9'/%3E%3Cpath d='M10,14 L38,14 L32,58 L16,58 Z'/%3E%3Ccircle cx='24' cy='68' r='13'/%3E%3C/g%3E%3Cg transform='translate(435, 74)' fill='url(%23goldPiece)' stroke='%23fde68a' stroke-opacity='0.42' stroke-width='2.5' stroke-linejoin='round'%3E%3Ccircle cx='45' cy='10' r='7'/%3E%3Cpath d='M22,36 L45,18 L68,36 L60,52 L30,52 Z'/%3E%3Cpath d='M28,52 L62,52 L72,152 L18,152 Z'/%3E%3Crect x='10' y='152' width='70' height='16' rx='5'/%3E%3Crect x='4' y='168' width='82' height='14' rx='5'/%3E%3C/g%3E%3C/svg%3E")`;
+
+  function getBgCssValue() {
+    if (CUSTOM_BG_IMAGE_URL && CUSTOM_BG_IMAGE_URL.trim()) {
+      const safeUrl = CUSTOM_BG_IMAGE_URL.trim().replace(/"/g, "%22");
+      return `linear-gradient(155deg, rgba(16, 10, 3, 0.72), rgba(7, 5, 2, 0.88)), url("${safeUrl}")`;
+    }
+    return `linear-gradient(155deg, rgba(24, 15, 4, 0.65), rgba(8, 5, 2, 0.84)), ${CHESS_KING_QUEEN_BG}`;
+  }
 
   function getStore(k) {
     try {
@@ -2238,9 +2248,12 @@ function updatePresenceCountsFromState(stateObj) {
 
   function addStyle() {
     try {
-      if (document.getElementById(STYLE_ID)) return;
-      const s = document.createElement("style");
-      s.id = STYLE_ID;
+      let s = document.getElementById(STYLE_ID);
+      if (!s) {
+        s = document.createElement("style");
+        s.id = STYLE_ID;
+        (document.head || document.documentElement).appendChild(s);
+      }
       s.textContent = `
         #adminCrownInline {
           display: inline-flex;
@@ -2329,14 +2342,12 @@ function updatePresenceCountsFromState(stateObj) {
           padding: 22px 24px;
           border-radius: 16px;
           border: 1px solid rgba(251, 191, 36, 0.72);
-          background-color: #120c04;
-          background-image:
-            linear-gradient(155deg, rgba(46, 28, 5, 0.72), rgba(10, 7, 3, 0.88)),
-            ${ROYAL_BG_IMAGE};
-          background-size: cover, cover;
-          background-position: center, center;
-          background-repeat: no-repeat, no-repeat;
-          box-shadow: 0 14px 34px rgba(0, 0, 0, 0.52);
+          background-color: #090603;
+          background-image: ${getBgCssValue()};
+          background-size: cover;
+          background-position: center;
+          background-repeat: no-repeat;
+          box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
           color: #f5f5f4;
         }
         .synergy-crown-top {
@@ -2361,7 +2372,7 @@ function updatePresenceCountsFromState(stateObj) {
           font-size: 21px;
           font-weight: 800;
           color: #fef3c7;
-          text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65);
+          text-shadow: 0 2px 10px rgba(0, 0, 0, 0.75);
         }
         .synergy-crown-time-row {
           display: flex;
@@ -2373,7 +2384,7 @@ function updatePresenceCountsFromState(stateObj) {
         .synergy-time-pill {
           padding: 5px 12px;
           border-radius: 8px;
-          background: rgba(14, 10, 4, 0.82);
+          background: rgba(10, 7, 3, 0.84);
           border: 1px solid rgba(251, 191, 36, 0.42);
           color: #fcd34d;
           font-size: 12px;
@@ -2389,7 +2400,7 @@ function updatePresenceCountsFromState(stateObj) {
         .synergy-crown-box {
           padding: 12px 14px;
           border-radius: 10px;
-          background: rgba(12, 8, 3, 0.82);
+          background: rgba(9, 6, 3, 0.84);
           border: 1px solid rgba(251, 191, 36, 0.28);
         }
         .synergy-crown-box-label {
@@ -2449,24 +2460,19 @@ function updatePresenceCountsFromState(stateObj) {
           margin-bottom: 0;
         }
       `;
-      (document.head || document.documentElement).appendChild(s);
     } catch (_) {}
   }
 
   function isMainHomeScreen() {
     const hash = String(window.location.hash || "").trim().toLowerCase();
-    if (!hash || hash === "#" || hash === "#/" || hash === "#home" || hash === "#main") {
-      const isAdminOpen = Boolean(document.getElementById("atour-end") || /admin\s*panel/i.test(hash));
-      const isBoardOpen = Boolean(document.querySelector("chess-board, .chessboard, [data-board], canvas.board"));
-      const isTourTabActive = Boolean(
-        document.querySelector("button[data-tctab].on, button[data-tctab].active, .tab.on, .tab.active")
-      );
-      if (isAdminOpen || isBoardOpen || isTourTabActive) return false;
-      if (/turnir\s*jadvali|qatnashish/i.test(hash)) return false;
-      if (hash.startsWith("#p/")) return false;
-      return true;
-    }
-    return false;
+    if (hash.startsWith("#p/")) return false;
+    if (/admin|tour|turnir|jadval|qatnash|board|game|play|match/i.test(hash)) return false;
+
+    const isAdminOpen = Boolean(document.getElementById("atour-end"));
+    const isBoardOpen = Boolean(document.querySelector("chess-board, .chessboard, [data-board], canvas.board"));
+    if (isAdminOpen || isBoardOpen) return false;
+
+    return !hash || hash === "#" || hash === "#/" || hash === "#home" || hash === "#main";
   }
 
   function findMainMenuMountTarget() {
@@ -2619,7 +2625,7 @@ function updatePresenceCountsFromState(stateObj) {
 
       if (!hasCrownActive || !mount) {
         if (existing) existing.remove();
-        lastPromoKey = "";
+        lastPromoSignature = "";
         return;
       }
 
@@ -2644,8 +2650,8 @@ function updatePresenceCountsFromState(stateObj) {
         .map((n) => displayName(n))
         .filter((n) => n && cleanName(n) !== tojdorClean);
 
-      const nextKey = JSON.stringify({
-        mountKey: mount.id || mount.tagName,
+      const sig = JSON.stringify({
+        mountId: mount.id || mount.tagName,
         tourName,
         timeControlText,
         startTime,
@@ -2654,7 +2660,7 @@ function updatePresenceCountsFromState(stateObj) {
         challengerNicks
       });
 
-      if (existing && existing.parentElement === mount && lastPromoKey === nextKey) {
+      if (existing && existing.parentElement === mount && lastPromoSignature === sig) {
         return;
       }
 
@@ -2684,7 +2690,7 @@ function updatePresenceCountsFromState(stateObj) {
         </div>
       `;
 
-      lastPromoKey = nextKey;
+      lastPromoSignature = sig;
 
       if (existing) {
         if (existing.parentElement !== mount) {
@@ -2789,27 +2795,22 @@ function updatePresenceCountsFromState(stateObj) {
         const pName = cleanName(target.textContent);
         const shouldShowChampTag = Boolean(activeChampTagOwner && pName === activeChampTagOwner);
         const shouldShowCrown = Boolean(activeCrownOwner && pName === activeCrownOwner);
-        const desiredState = `${shouldShowChampTag ? "1" : "0"}:${shouldShowCrown ? "1" : "0"}`;
 
-        if (tds[1].dataset.synergyBadgeState === desiredState) {
-          return;
-        }
-        tds[1].dataset.synergyBadgeState = desiredState;
-
-        const existingTag = tds[1].querySelector(".synergy-champ-tag");
+        let existingTag = tds[1].querySelector(".synergy-champ-tag");
         if (shouldShowChampTag) {
           const tcs = Array.isArray(hist[pName])
             ? [...new Set(hist[pName].map((x) => x.tcCode).filter(Boolean))].join(", ")
             : "";
           if (!existingTag) {
-            const tag = document.createElement("span");
-            tag.className = "synergy-champ-tag";
-            tag.textContent = "🏆 Champion";
-            tag.title = tcs ? `Amaldagi chempion · Tarix: ${tcs}` : "Amaldagi chempion";
-            target.insertAdjacentElement("afterend", tag);
+            existingTag = document.createElement("span");
+            existingTag.className = "synergy-champ-tag";
+            existingTag.textContent = "🏆 Champion";
+            existingTag.title = tcs ? `Amaldagi chempion · Tarix: ${tcs}` : "Amaldagi chempion";
+            target.insertAdjacentElement("afterend", existingTag);
           }
         } else if (existingTag) {
           existingTag.remove();
+          existingTag = null;
         }
 
         const existingCrown = tds[1].querySelector(".synergy-crown-badge");
@@ -2823,7 +2824,7 @@ function updatePresenceCountsFromState(stateObj) {
             badge.className = "synergy-crown-badge";
             badge.textContent = "👑";
             badge.title = titleText;
-            const anchor = tds[1].querySelector(".synergy-champ-tag") || target;
+            const anchor = existingTag || target;
             anchor.insertAdjacentElement("afterend", badge);
           } else if (existingCrown.title !== titleText) {
             existingCrown.title = titleText;
@@ -2998,7 +2999,7 @@ function updatePresenceCountsFromState(stateObj) {
                 });
               }
               chk.checked = false;
-              lastPromoKey = "";
+              lastPromoSignature = "";
               runQuietSync();
             }, 300);
           }
@@ -3024,16 +3025,16 @@ function updatePresenceCountsFromState(stateObj) {
       setTimeout(() => {
         bindAdminControlsOnce();
         runQuietSync();
-      }, 120);
+      }, 140);
     }
   });
 
   window.addEventListener("hashchange", () => {
-    lastPromoKey = "";
+    lastPromoSignature = "";
     setTimeout(() => {
       bindAdminControlsOnce();
       runQuietSync();
-    }, 120);
+    }, 140);
   });
 
   function init() {
@@ -3043,7 +3044,7 @@ function updatePresenceCountsFromState(stateObj) {
     setInterval(() => {
       bindAdminControlsOnce();
       runQuietSync();
-    }, 4000);
+    }, 5000);
   }
 
   if (document.readyState === "loading") {
