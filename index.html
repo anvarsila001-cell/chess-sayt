@@ -3362,40 +3362,29 @@ function updatePresenceCountsFromState(stateObj) {
     return !hasOtherView;
   }
 
-  function findSidebarHomeAndStandingsButtons() {
-    const allEls = Array.from(document.querySelectorAll("a, button, div, li, span")).filter(
-      (el) =>
-        !el.closest(`#${PLAY_SECTION_ID}, #${DRAWER_SECTION_ID}, #${SIDEBAR_QUICKBAR_ID}, #${BANNER_ID}`) &&
-        el.children.length <= 2 &&
-        isReallyVisible(el) &&
-        el.getBoundingClientRect().width < 320 &&
-        el.getBoundingClientRect().height > 14 &&
-        el.getBoundingClientRect().height < 120
-    );
-
-    const homeRaw = allEls.find((el) => /^\s*bosh\s*sahifa\s*$/i.test((el.textContent || "").trim()));
-    const standingsRaw = allEls.find((el) => /^\s*turnir\s*jadvali\s*$/i.test((el.textContent || "").trim()));
-
-    const resolveRow = (node) => {
-      if (!node) return null;
-      let cur = node;
-      while (cur.parentElement && cur.parentElement !== document.body) {
-        const p = cur.parentElement;
-        const pr = p.getBoundingClientRect();
-        if (pr.width > 0 && pr.width < 320 && pr.height > 20 && pr.height < 90 && p.children.length === 1) {
-          cur = p;
-        } else {
-          break;
-        }
-      }
-      return cur;
-    };
-
-    return {
-      homeBtn: resolveRow(homeRaw),
-      standingsBtn: resolveRow(standingsRaw)
-    };
-  }
+ function findSidebarHomeAndStandingsButtons() {
+  const skip = `#${PLAY_SECTION_ID}, #${DRAWER_SECTION_ID}, #${SIDEBAR_QUICKBAR_ID}, #${BANNER_ID}, #${SIDEBAR_PLAY_BTN_ID}`;
+  const flat = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\s]/gu, "").replace(/\s+/g, " ").trim();
+  const pick = (target) => {
+    const m = Array.from(document.querySelectorAll("body *")).filter((el) => {
+      if (/^(SCRIPT|STYLE)$/.test(el.tagName) || el.closest(skip)) return false;
+      const t = flat(el.textContent);
+      if (!t.includes(target) || t.length > target.length + 12) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && r.left < 420 && r.width < 420;
+    });
+    if (!m.length) return null;
+    let el = m.find((x) => !m.some((o) => o !== x && x.contains(o))) || m[0];
+    while (el.parentElement && el.parentElement !== document.body) {
+      const p = el.parentElement;
+      const r = p.getBoundingClientRect();
+      if (flat(p.textContent) === flat(el.textContent) && r.width < 420 && r.height < 110) el = p;
+      else break;
+    }
+    return el;
+  };
+  return { homeBtn: pick("bosh sahifa"), standingsBtn: pick("turnir jadvali") };
+}
 
   function getMountTarget() {
     const homeEl = document.getElementById("home") || document.querySelector(".home-view, [data-view='home']");
@@ -5459,25 +5448,31 @@ function updatePresenceCountsFromState(stateObj) {
   }
 
   function runAll() {
-    if (isSyncingDom) return;
-    isSyncingDom = true;
-    try {
-      injectStyles();
-      bindAdminControls();
-      ensureSidebarQuickBarBelowOnline();
+  if (isSyncingDom) return;
+  isSyncingDom = true;
+  const step = (name, fn) => {
+    try { fn(); } catch (err) { console.error("[synergy] " + name, err); }
+  };
+  try {
+    step("injectStyles", injectStyles);
+    step("syncPanelLeft", syncPanelLeft);
+    step("bindAdminControls", bindAdminControls);
+    step("quickBar", ensureSidebarQuickBarBelowOnline);
+    step("playSection", renderPlaySection);
 
-      const onHome = isOnHomeScreen();
-      const standings = getStandingsSnapshot();
+    let standings = [], crown = readCrown(), champOwner = "", hist = {}, onHome = false;
+    step("data", () => {
+      onHome = isOnHomeScreen();
+      standings = getStandingsSnapshot();
       const first = getFirstPlacePlayer();
       const pending = readPendingChamp();
       if (pending && first && first.cleanName) {
         const tcToRecord = getActiveTimeControl() || pending.tcCode || "10+0";
         if (recordChampionTitle(first.cleanName, tcToRecord, first.points)) writePendingChamp(null);
       }
-
-      const crown = readCrown();
-      let champOwner = readCurrentChampion();
-      const hist = readChampHistory();
+      crown = readCrown();
+      champOwner = readCurrentChampion();
+      hist = readChampHistory();
       if (!champOwner) {
         const keys = Object.keys(hist).filter((k) => Array.isArray(hist[k]) && hist[k].length > 0);
         if (keys.length > 0) {
@@ -5485,20 +5480,18 @@ function updatePresenceCountsFromState(stateObj) {
           setVal(CURRENT_CHAMP_KEY, champOwner);
         }
       }
+    });
 
-      lockTableBadges(crown, champOwner, hist);
-      lockHomeBanner(standings, crown, onHome);
-      lockProfileHistory(hist);
-      renderPlaySection();
-      renderTopIconDrawer();
-      renderInviteToasts();
-      renderProfileInvitePanel();
-    } catch (_) {
-    } finally {
-      isSyncingDom = false;
-    }
+    step("tableBadges", () => lockTableBadges(crown, champOwner, hist));
+    step("homeBanner", () => lockHomeBanner(standings, crown, onHome));
+    step("profileHistory", () => lockProfileHistory(hist));
+    step("drawer", renderTopIconDrawer);
+    step("toasts", renderInviteToasts);
+    step("profileInvite", renderProfileInvitePanel);
+  } finally {
+    isSyncingDom = false;
   }
-
+}
   function scheduleRunAll() {
     if (rafScheduled) return;
     rafScheduled = true;
