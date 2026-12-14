@@ -2026,8 +2026,9 @@ function updatePresenceCountsFromState(stateObj) {
   const BANNER_ID = "synergyCrownPromoBanner";
   const SUPABASE_TABLE = "tournament_champion_state";
 
-  // Foydalanuvchi yuborgan asl rasm (o'zgartirishsiz)
-  const CROWN_BANNER_IMAGE = "image_93c722.png";
+  // Rasm faylini loyihaga qo'shing (masalan: "./crown-bg.jpg" yoki "./crown-bg.png")
+  // Fayl topilmasa ham buzilgan rasm belgisi chiqmaydi, pastdagi chiroyli fon ko'rinadi.
+  const CROWN_BANNER_IMAGE_URL = "./crown-bg.jpg";
 
   const mem = {};
   let isLocking = false;
@@ -2385,6 +2386,45 @@ function updatePresenceCountsFromState(stateObj) {
     } catch (_) {}
   }
 
+  function getBannerBackgroundCss() {
+    const svgPattern = encodeURIComponent(`
+      <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+        <rect width="64" height="64" fill="rgba(251,191,36,0.045)"/>
+        <rect x="64" y="64" width="64" height="64" fill="rgba(251,191,36,0.045)"/>
+        <polygon points="32,14 38,26 52,24 42,35 45,49 32,42 19,49 22,35 12,24 26,26" fill="none" stroke="rgba(251,191,36,0.12)" stroke-width="1"/>
+        <polygon points="96,78 102,90 116,88 106,99 109,113 96,106 83,113 86,99 76,88 90,90" fill="none" stroke="rgba(251,191,36,0.12)" stroke-width="1"/>
+      </svg>
+    `);
+
+    const customUrl = String(CROWN_BANNER_IMAGE_URL || "").trim();
+    if (customUrl) {
+      const safe = customUrl.replace(/"/g, "%22");
+      return `
+        background-color: #101418;
+        background-image:
+          linear-gradient(155deg, rgba(12, 16, 20, 0.56), rgba(8, 10, 13, 0.76)),
+          url("${safe}"),
+          radial-gradient(circle at 50% 0%, rgba(251, 191, 36, 0.22), transparent 58%),
+          linear-gradient(155deg, rgba(36, 22, 6, 0.95), rgba(10, 6, 2, 0.99));
+        background-size: cover, cover, cover, cover;
+        background-position: center, center, center, center;
+        background-repeat: no-repeat, no-repeat, no-repeat, no-repeat;
+      `;
+    }
+
+    return `
+      background-color: #130b05;
+      background-image:
+        radial-gradient(circle at 50% 0%, rgba(251, 191, 36, 0.26), transparent 58%),
+        radial-gradient(circle at 85% 85%, rgba(217, 119, 6, 0.20), transparent 50%),
+        linear-gradient(155deg, rgba(42, 24, 6, 0.95), rgba(10, 6, 2, 0.99)),
+        url("data:image/svg+xml,${svgPattern}");
+      background-size: cover, cover, cover, 128px 128px;
+      background-position: center, center, center, top left;
+      background-repeat: no-repeat, no-repeat, no-repeat, repeat;
+    `;
+  }
+
   function injectStyles() {
     let st = document.getElementById(STYLE_ID);
     if (!st) {
@@ -2490,7 +2530,7 @@ function updatePresenceCountsFromState(stateObj) {
         padding: 22px 24px;
         border-radius: 16px;
         border: 1px solid rgba(251, 191, 36, 0.78);
-        background-color: #160e08;
+        ${getBannerBackgroundCss()}
         box-shadow: 0 14px 34px rgba(0, 0, 0, 0.58);
         color: #f5f5f4;
         opacity: 1 !important;
@@ -2503,27 +2543,6 @@ function updatePresenceCountsFromState(stateObj) {
       }
       #${BANNER_ID}.synergy-banner-visible {
         display: block !important;
-      }
-      #${BANNER_ID} .synergy-banner-bg-img {
-        position: absolute;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-        object-position: center;
-        z-index: 0;
-        pointer-events: none;
-      }
-      #${BANNER_ID} .synergy-banner-scrim {
-        position: absolute;
-        inset: 0;
-        background: linear-gradient(155deg, rgba(16, 10, 5, 0.56), rgba(9, 6, 3, 0.72));
-        z-index: 1;
-        pointer-events: none;
-      }
-      #${BANNER_ID} .synergy-banner-content {
-        position: relative;
-        z-index: 2;
       }
       .synergy-crown-top {
         display: flex;
@@ -2556,7 +2575,7 @@ function updatePresenceCountsFromState(stateObj) {
       .synergy-time-pill {
         padding: 5px 12px;
         border-radius: 8px;
-        background: rgba(12, 8, 4, 0.82);
+        background: rgba(12, 16, 20, 0.80);
         border: 1px solid rgba(251, 191, 36, 0.48);
         color: #fde68a;
         font-size: 12px;
@@ -2570,7 +2589,7 @@ function updatePresenceCountsFromState(stateObj) {
       .synergy-crown-box {
         padding: 12px 14px;
         border-radius: 10px;
-        background: rgba(12, 8, 4, 0.78);
+        background: rgba(12, 16, 20, 0.76);
         border: 1px solid rgba(251, 191, 36, 0.34);
       }
       .synergy-crown-box-label {
@@ -2606,14 +2625,14 @@ function updatePresenceCountsFromState(stateObj) {
         margin-top: 12px;
         padding: 12px 14px;
         border-radius: 10px;
-        background: rgba(12, 8, 4, 0.8);
+        background: rgba(12, 16, 20, 0.78);
         border: 1px solid rgba(251, 191, 36, 0.34);
       }
       .synergy-pair-card {
         padding: 10px 12px;
         margin-top: 8px;
         border-radius: 8px;
-        background: rgba(20, 13, 7, 0.82);
+        background: rgba(18, 22, 28, 0.80);
         border: 1px solid rgba(251, 191, 36, 0.26);
       }
       .synergy-pair-header {
@@ -2636,7 +2655,7 @@ function updatePresenceCountsFromState(stateObj) {
         padding: 6px 8px;
         border-radius: 6px;
         border: 1px solid rgba(251, 191, 36, 0.38);
-        background: rgba(13, 10, 4, 0.9);
+        background: rgba(12, 16, 20, 0.88);
         color: #fffbeb;
         font-size: 11px;
         font-weight: 700;
@@ -3198,7 +3217,7 @@ function updatePresenceCountsFromState(stateObj) {
           .join("")
       : `<div style="opacity:.85; font-size:12px; margin-top:6px;">${escapeHtml(sched.statusText)}</div>`;
 
-    const contentHtml = `
+    const html = `
       <div class="synergy-crown-top">
         <div class="synergy-crown-icon-big">👑</div>
         <h2 class="synergy-crown-tour-name">${tourName}</h2>
@@ -3224,15 +3243,9 @@ function updatePresenceCountsFromState(stateObj) {
       </div>
     `;
 
-    const fullHtml = `
-      <img class="synergy-banner-bg-img" src="${CROWN_BANNER_IMAGE}" alt="" aria-hidden="true">
-      <div class="synergy-banner-scrim" aria-hidden="true"></div>
-      <div class="synergy-banner-content">${contentHtml}</div>
-    `;
-
-    if (lastBannerHtml !== fullHtml || !banner.innerHTML.trim()) {
-      lastBannerHtml = fullHtml;
-      banner.innerHTML = fullHtml;
+    if (lastBannerHtml !== html || !banner.innerHTML.trim()) {
+      lastBannerHtml = html;
+      banner.innerHTML = html;
     }
   }
 
