@@ -2014,6 +2014,10 @@ function updatePresenceCountsFromState(stateObj) {
 </script>
 <script>
 (() => {
+  if (window.__synergyCleanCleanup) {
+    try { window.__synergyCleanCleanup(); } catch (_) {}
+  }
+
   const CROWN_KEY = "synergyClassicCrown_v1";
   const CHAMP_HISTORY_KEY = "synergyChampionHistory_v1";
   const CURRENT_CHAMP_KEY = "synergyCurrentChampion_v1";
@@ -2023,15 +2027,15 @@ function updatePresenceCountsFromState(stateObj) {
   const CROWN_PREDICTIONS_KEY = "synergyCrownPredictions_v1";
   const VOTER_ID_KEY = "synergyVoterFingerprint_v1";
 
-  const PLAY_HUB_KEY = "synergyPlayHubState_v3";
-  const PLAY_RATINGS_KEY = "synergyPlayRDBZ_v4_1000";
-  const PLAY_SELF_ID_KEY = "synergyPlaySelfId_v3";
-  const SETTINGS_KEY = "synergyHubSettings_v2";
-  const CHAT_MESSAGES_KEY = "synergyMatchChatMessages_v1";
-  const READ_CHAT_KEY = "synergyReadChatIds_v1";
+  const PLAY_HUB_KEY = "synergyPlayHubState_v5";
+  const PLAY_RATINGS_KEY = "synergyPlayRDBZ_v5_1000";
+  const PLAY_SELF_ID_KEY = "synergyPlaySelfId_v5";
+  const SETTINGS_KEY = "synergyHubSettings_v5";
+  const CHAT_MESSAGES_KEY = "synergyMatchChatMessages_v5";
+  const READ_CHAT_KEY = "synergyReadChatIds_v5";
 
   const SUPABASE_TABLE = "tournament_champion_state";
-  const STYLE_ID = "synergyFinalStyleV14";
+  const STYLE_ID = "synergyFinalStyleV15";
   const BANNER_ID = "synergyCrownPromoBanner";
   const PLAY_SECTION_ID = "synergyPlaySection";
   const DRAWER_SECTION_ID = "synergyTopIconDrawer";
@@ -2042,6 +2046,13 @@ function updatePresenceCountsFromState(stateObj) {
 
   const INITIAL_RD = 1000;
   const INITIAL_BZ = 1000;
+
+  // Eski 1200/0 keshlarini tozalash
+  try {
+    ["synergyPlayRDBZ_v1", "synergyPlayRDBZ_v2", "synergyPlayRDBZ_v3", "synergyPlayRDBZ_v4_1000"].forEach((oldK) => {
+      window.localStorage.removeItem(oldK);
+    });
+  } catch (_) {}
 
   const TIME_CONTROLS = [
     { code: "10+0", label: "Rapid 10 min", sub: "10+0" },
@@ -2082,18 +2093,15 @@ function updatePresenceCountsFromState(stateObj) {
   const mem = {};
   let isSyncingDom = false;
   let rafScheduled = false;
-  let debounceTimer = null;
   let globalObserver = null;
 
-  let lastBannerHtml = "";
-  let lastBannerShownKey = "";
+  let lastBannerContentKey = "";
   let lastProfileHtml = "";
   let lastPlaySkeletonSig = "";
   let lastOnlineHtml = "";
   let lastGameHtml = "";
-  let lastDrawerHtml = "";
+  let lastDrawerKey = "";
   let lastQuickBarSig = "";
-  let lastBadgesSig = "";
   let lastAdminBindAt = 0;
   let lastCloudPushAt = 0;
   let lastCloudPullAt = 0;
@@ -2110,7 +2118,6 @@ function updatePresenceCountsFromState(stateObj) {
   let activeIconPanel = null;
   let activeSettingsTab = "all";
   let settingsNotice = "";
-  let hiddenByDrawerEls = [];
 
   function getVal(k) {
     try { return window.localStorage.getItem(k); }
@@ -2143,7 +2150,6 @@ function updatePresenceCountsFromState(stateObj) {
       showHints: s.showHints !== false,
       showCoords: s.showCoords !== false,
       boardTheme: BOARD_THEMES[s.boardTheme] ? s.boardTheme : "gold",
-      accentGold: s.accentGold !== false,
       autoBanner: s.autoBanner !== false
     };
   }
@@ -2153,8 +2159,8 @@ function updatePresenceCountsFromState(stateObj) {
     writeJson(SETTINGS_KEY, { ...cur, ...next });
     if (noticeText) settingsNotice = noticeText;
     lastGameHtml = "";
-    lastDrawerHtml = "";
-    scheduleRunAll(true);
+    lastDrawerKey = "";
+    scheduleRunAll();
   }
 
   function getVoterId() {
@@ -2215,10 +2221,12 @@ function updatePresenceCountsFromState(stateObj) {
   function cleanNickText(raw) {
     return stripUzWords(raw)
       .replace(/👑|🏆|⚔️|🟢|●|\+/g, "")
-      .replace(/\b(online|onlayn|profil|profile|reyting|rating|rd|bz|matchga taklif etish)\b/gi, "")
+      .replace(/\b(online|onlayn|offline|offlayn|rapid|blitz|profil|profile|reyting|rating|rd|bz|matchga taklif etish)\b/gi, "")
+      .replace(/^\d+/, "")
+      .replace(/\d+$/, "")
       .replace(/\s+/g, " ")
       .trim()
-      .slice(0, 28);
+      .slice(0, 26);
   }
 
   function escapeHtml(str) {
@@ -2275,8 +2283,8 @@ function updatePresenceCountsFromState(stateObj) {
     const entry = all[`${slugify(nick)}__${tc || selectedTc}`];
     if (entry && typeof entry === "object") {
       return {
-        rd: typeof entry.rd === "number" ? entry.rd : INITIAL_RD,
-        bz: typeof entry.bz === "number" ? entry.bz : INITIAL_BZ
+        rd: typeof entry.rd === "number" && entry.rd > 0 ? entry.rd : INITIAL_RD,
+        bz: typeof entry.bz === "number" && entry.bz > 0 ? entry.bz : INITIAL_BZ
       };
     }
     return { rd: INITIAL_RD, bz: INITIAL_BZ };
@@ -2351,9 +2359,9 @@ function updatePresenceCountsFromState(stateObj) {
     });
     writeJson(CHAT_MESSAGES_KEY, msgs.slice(-120));
     lastGameHtml = "";
-    lastDrawerHtml = "";
+    lastDrawerKey = "";
     lastQuickBarSig = "";
-    scheduleRunAll(true);
+    scheduleRunAll();
   }
 
   function markIncomingMessagesRead() {
@@ -2486,9 +2494,8 @@ function updatePresenceCountsFromState(stateObj) {
     entry.votes[voterId] = choice;
     all[matchId] = entry;
     writePredictions(all);
-    lastBannerHtml = "";
-    lastBannerShownKey = "";
-    scheduleRunAll(true);
+    lastBannerContentKey = "";
+    scheduleRunAll();
   }
 
   function getMatchVoteStats(matchId) {
@@ -2621,10 +2628,7 @@ function updatePresenceCountsFromState(stateObj) {
           }
         }
 
-        if (changed) {
-          lastBadgesSig = "";
-          scheduleRunAll(true);
-        }
+        if (changed) scheduleRunAll();
       })
       .catch(() => {});
   }
@@ -2752,7 +2756,7 @@ function updatePresenceCountsFromState(stateObj) {
       ${collapseCss}
 
       #${SIDEBAR_PLAY_BTN_ID} {
-        display: flex;
+        display: flex !important;
         align-items: center;
         gap: 10px;
         width: 100%;
@@ -2760,7 +2764,7 @@ function updatePresenceCountsFromState(stateObj) {
         padding: 10px 14px;
         border-radius: 9px;
         border: 1px solid rgba(251, 191, 36, 0.45);
-        background: rgba(251, 191, 36, 0.08);
+        background: rgba(251, 191, 36, 0.10);
         color: #f5f5f4;
         font-size: 13px;
         font-weight: 800;
@@ -2769,7 +2773,7 @@ function updatePresenceCountsFromState(stateObj) {
         box-sizing: border-box;
       }
       #${SIDEBAR_PLAY_BTN_ID}:hover, #${SIDEBAR_PLAY_BTN_ID}.active {
-        background: rgba(251, 191, 36, 0.24);
+        background: rgba(251, 191, 36, 0.25);
         border-color: #fbbf24;
         color: #fbbf24;
       }
@@ -2851,6 +2855,31 @@ function updatePresenceCountsFromState(stateObj) {
         text-align: center;
       }
 
+      /* Mustaqil, sayt taymeridan himoyalangan ikonka va o'ynash oynasi */
+      #${DRAWER_SECTION_ID}, #${PLAY_SECTION_ID} {
+        position: fixed;
+        top: 14px;
+        right: 16px;
+        bottom: 14px;
+        left: 255px;
+        z-index: 9990;
+        overflow-y: auto;
+        padding: 22px 24px;
+        border-radius: 16px;
+        border: 1px solid rgba(251, 191, 36, 0.72);
+        background: linear-gradient(160deg, rgba(24, 16, 8, 0.99), rgba(10, 8, 6, 0.995));
+        color: #f5f5f4;
+        box-shadow: 0 22px 60px rgba(0, 0, 0, 0.88);
+        box-sizing: border-box;
+      }
+      @media (max-width: 820px) {
+        #${DRAWER_SECTION_ID}, #${PLAY_SECTION_ID} {
+          left: 12px;
+          right: 12px;
+          top: 64px;
+        }
+      }
+
       .synergy-count-locked {
         display: inline-flex;
         align-items: center;
@@ -2907,7 +2936,7 @@ function updatePresenceCountsFromState(stateObj) {
         cursor: pointer;
       }
       .synergy-champ-tag {
-        display: inline-flex;
+        display: inline-flex !important;
         align-items: center;
         gap: 4px;
         margin-left: 6px;
@@ -2921,7 +2950,7 @@ function updatePresenceCountsFromState(stateObj) {
         pointer-events: none;
       }
       .synergy-crown-badge {
-        display: inline-flex;
+        display: inline-flex !important;
         align-items: center;
         margin-left: 6px;
         font-size: 14px;
@@ -3038,16 +3067,6 @@ function updatePresenceCountsFromState(stateObj) {
       .synergy-pred-seg-p2 { background: #fbbf24; }
       .synergy-pred-meta { display: flex; justify-content: space-between; font-size: 11px; color: rgba(255,251,235,0.78); margin-top: 4px; }
 
-      #${PLAY_SECTION_ID}, #${DRAWER_SECTION_ID} {
-        margin: 14px 0 18px 0;
-        padding: 20px 22px;
-        border-radius: 16px;
-        border: 1px solid rgba(251, 191, 36, 0.65);
-        background: linear-gradient(160deg, rgba(28, 19, 10, 0.97), rgba(12, 10, 8, 0.99));
-        color: #f5f5f4;
-        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.6);
-        box-sizing: border-box;
-      }
       .sp-header {
         display: flex;
         flex-wrap: wrap;
@@ -3296,51 +3315,12 @@ function updatePresenceCountsFromState(stateObj) {
     if (st.textContent !== css) st.textContent = css;
   }
 
-  function restoreHiddenByDrawer() {
-    while (hiddenByDrawerEls.length > 0) {
-      const el = hiddenByDrawerEls.pop();
-      if (el && el.classList) el.classList.remove("synergy-hidden-block");
-    }
-  }
-
   function closeIconPanelClean() {
     if (activeIconPanel !== null) {
       activeIconPanel = null;
-      lastDrawerHtml = "";
+      lastDrawerKey = "";
       lastQuickBarSig = "";
-      restoreHiddenByDrawer();
     }
-  }
-
-  function syncDrawerExclusiveView(drawer) {
-    restoreHiddenByDrawer();
-    if (!activeIconPanel || !drawer) return;
-
-    const mount = drawer.parentElement;
-    if (mount && mount !== document.body) {
-      Array.from(mount.children).forEach((ch) => {
-        if (ch !== drawer && !ch.classList.contains("synergy-hidden-block")) {
-          ch.classList.add("synergy-hidden-block");
-          hiddenByDrawerEls.push(ch);
-        }
-      });
-    }
-
-    const candidates = Array.from(document.querySelectorAll("main > div, main > section, #app > div, #app > section")).filter(
-      (el) =>
-        el !== drawer &&
-        !el.contains(drawer) &&
-        !drawer.contains(el) &&
-        !el.closest(`#${SIDEBAR_QUICKBAR_ID}, #${SIDEBAR_PLAY_BTN_ID}, #${INVITE_TOAST_ID}`) &&
-        !el.classList.contains("synergy-hidden-block")
-    );
-
-    candidates.forEach((el) => {
-      if (isReallyVisible(el)) {
-        el.classList.add("synergy-hidden-block");
-        hiddenByDrawerEls.push(el);
-      }
-    });
   }
 
   function isReallyVisible(el) {
@@ -3364,34 +3344,14 @@ function updatePresenceCountsFromState(stateObj) {
     );
     if (visibleStandings.length >= 2) return false;
 
-    const hasPlayOffOrStandingsHeading = Array.from(document.querySelectorAll("h1, h2, h3, h4, div, span")).some(
+    const hasOtherView = Array.from(document.querySelectorAll("h1, h2, h3, h4, div, span")).some(
       (el) =>
         !el.closest(`#${BANNER_ID}, #${PLAY_SECTION_ID}, #${DRAWER_SECTION_ID}`) &&
         el.children.length <= 2 &&
         isReallyVisible(el) &&
         /turnir jadvali|qatnashish|o‘yinchilar|admin panel/i.test((el.textContent || "").trim())
     );
-    return !hasPlayOffOrStandingsHeading;
-  }
-
-  function getStandingsMountTarget() {
-    const headings = Array.from(document.querySelectorAll("h1, h2, h3, h4, div, section")).filter(
-      (el) =>
-        !el.closest(`#${BANNER_ID}, #${PLAY_SECTION_ID}, #${DRAWER_SECTION_ID}, #${SIDEBAR_QUICKBAR_ID}`) &&
-        isReallyVisible(el) &&
-        /turnir jadvali/i.test((el.textContent || "").trim()) &&
-        el.getBoundingClientRect().height < 140
-    );
-    if (headings.length > 0 && headings[0].parentElement) {
-      return { parent: headings[0].parentElement, beforeEl: headings[0] };
-    }
-    const table = Array.from(document.querySelectorAll("table")).find(
-      (t) => !t.closest(`#${BANNER_ID}`) && isReallyVisible(t)
-    );
-    if (table && table.parentElement) {
-      return { parent: table.parentElement, beforeEl: table };
-    }
-    return null;
+    return !hasOtherView;
   }
 
   function findSidebarHomeAndStandingsButtons() {
@@ -3401,7 +3361,7 @@ function updatePresenceCountsFromState(stateObj) {
         el.children.length <= 2 &&
         isReallyVisible(el) &&
         el.getBoundingClientRect().width < 320 &&
-        el.getBoundingClientRect().height > 18 &&
+        el.getBoundingClientRect().height > 14 &&
         el.getBoundingClientRect().height < 120
     );
 
@@ -3414,7 +3374,7 @@ function updatePresenceCountsFromState(stateObj) {
       while (cur.parentElement && cur.parentElement !== document.body) {
         const p = cur.parentElement;
         const pr = p.getBoundingClientRect();
-        if (pr.width > 0 && pr.width < 320 && pr.height > 24 && pr.height < 85 && p.children.length === 1) {
+        if (pr.width > 0 && pr.width < 320 && pr.height > 20 && pr.height < 90 && p.children.length === 1) {
           cur = p;
         } else {
           break;
@@ -3680,8 +3640,7 @@ function updatePresenceCountsFromState(stateObj) {
     const { endTime } = extractStartAndEndTimes();
     if (!meta || !meta.active || !endTime || meta.endTime === endTime) return;
     writeCrownTourMeta({ ...meta, endTime, updatedAt: Date.now() });
-    lastBannerHtml = "";
-    lastBannerShownKey = "";
+    lastBannerContentKey = "";
   }
 
   function handleSaveTimeTriggered() {
@@ -3695,7 +3654,7 @@ function updatePresenceCountsFromState(stateObj) {
         writePendingChamp({ tcCode: activeTc, at: Date.now() });
       }
       applyEndTimeUpdateNow();
-      scheduleRunAll(true);
+      scheduleRunAll();
     } catch (_) {}
   }
 
@@ -3729,16 +3688,6 @@ function updatePresenceCountsFromState(stateObj) {
     ensurePlayerFlagsEverywhere();
     const activeCrownOwner = normName(crown.champion);
     const rows = getTableRows();
-
-    const sig = JSON.stringify({
-      activeCrownOwner,
-      champOwner,
-      tc: crown.timeControl || "",
-      count: rows.length
-    });
-    const existingBadges = document.querySelectorAll(".synergy-champ-tag, .synergy-crown-badge").length;
-    if (sig === lastBadgesSig && existingBadges > 0) return;
-    lastBadgesSig = sig;
 
     for (let i = 0; i < rows.length; i++) {
       const tds = Array.from(rows[i].querySelectorAll("td"));
@@ -3801,7 +3750,7 @@ function updatePresenceCountsFromState(stateObj) {
     const mount = getMountTarget();
     let banner = document.getElementById(BANNER_ID);
 
-    if (!hasExplicitCrown || !onHome || !mount || activeIconPanel !== null) {
+    if (!hasExplicitCrown || !onHome || !mount) {
       if (banner && !banner.classList.contains("synergy-hidden-block")) {
         banner.classList.add("synergy-hidden-block");
       }
@@ -3829,95 +3778,91 @@ function updatePresenceCountsFromState(stateObj) {
       .map((n) => showName(n))
       .filter((n) => n && normName(n) !== tojdorKey);
 
-    const challengersHtml = challengers.length
-      ? challengers.map((n) => `<span class="synergy-challenger-chip">🇺🇿 ⚔️ ${escapeHtml(n)}</span>`).join("")
-      : `<span style="opacity:.75; font-size:12px;">Da’vogarlar ro‘yxati shakllanmoqda</span>`;
-
-    const pairsHtml = sched.pairs.length
-      ? sched.pairs
-          .map(([p1, p2], idx) => {
-            const matchId = `${sched.dayKey}_${normName(p1)}_vs_${normName(p2)}`;
-            const vSt = getMatchVoteStats(matchId);
-            const safeP1 = escapeHtml(p1);
-            const safeP2 = escapeHtml(p2);
-            const safeMatchId = escapeHtml(matchId);
-            return `
-              <div class="synergy-pair-card">
-                <div class="synergy-pair-header">
-                  <span>#${idx + 1} · <strong>🇺🇿 ${safeP1}</strong> ⚔️ <strong>🇺🇿 ${safeP2}</strong></span>
-                  <span>⏱ ${tcVal}</span>
-                </div>
-                <div class="synergy-pred-btns">
-                  <button type="button" class="synergy-pred-btn ${vSt.myVote === "p1" ? "voted" : ""}" data-match-id="${safeMatchId}" data-choice="p1">
-                    🏆 ${safeP1} (${vSt.p1Pct}%)
-                  </button>
-                  <button type="button" class="synergy-pred-btn ${vSt.myVote === "draw" ? "voted" : ""}" data-match-id="${safeMatchId}" data-choice="draw">
-                    🤝 Durang (${vSt.drawPct}%)
-                  </button>
-                  <button type="button" class="synergy-pred-btn ${vSt.myVote === "p2" ? "voted" : ""}" data-match-id="${safeMatchId}" data-choice="p2">
-                    🏆 ${safeP2} (${vSt.p2Pct}%)
-                  </button>
-                </div>
-                <div class="synergy-pred-bar">
-                  <div class="synergy-pred-seg-p1" style="width:${vSt.total ? vSt.p1Pct : 34}%"></div>
-                  <div class="synergy-pred-seg-draw" style="width:${vSt.total ? vSt.drawPct : 32}%"></div>
-                  <div class="synergy-pred-seg-p2" style="width:${vSt.total ? vSt.p2Pct : 34}%"></div>
-                </div>
-                <div class="synergy-pred-meta">
-                  <span>Jami ovozlar: ${vSt.total} ta (${vSt.p1} / ${vSt.draw} / ${vSt.p2})</span>
-                  <span>${vSt.myVote ? "✅ Sizning taxminingiz saqlandi" : "🔮 Kim yutishini taxmin qiling"}</span>
-                </div>
-              </div>
-            `;
-          })
-          .join("")
-      : `<div style="opacity:.85; font-size:12px; margin-top:6px;">${escapeHtml(sched.statusText)}</div>`;
-
-    const html = `
-      <div class="synergy-crown-top">
-        <div class="synergy-crown-icon-big">👑</div>
-        <h2 class="synergy-crown-tour-name">${tourName}</h2>
-        <div class="synergy-crown-time-row">
-          <span class="synergy-time-pill">⏱ Vaqt nazorati: ${tcVal}</span>
-          <span class="synergy-time-pill">🟢 Boshlanish: ${startVal}</span>
-          <span class="synergy-time-pill">🔴 Tugash: ${endVal}</span>
-        </div>
-      </div>
-      <div class="synergy-crown-grid">
-        <div class="synergy-crown-box">
-          <div class="synergy-crown-box-label">👑 Amaldagi Tojdor</div>
-          <div class="synergy-tojdor-nick">🇺🇿 ${escapeHtml(tojdorNick)}</div>
-        </div>
-        <div class="synergy-crown-box">
-          <div class="synergy-crown-box-label">⚔️ Da’vogarlar (${challengers.length})</div>
-          <div class="synergy-challengers-list">${challengersHtml}</div>
-        </div>
-      </div>
-      <div class="synergy-schedule-box">
-        <div class="synergy-crown-box-label">📅 Avtomatik Juftliklar va Prediction · ${escapeHtml(sched.statusText)}</div>
-        ${pairsHtml}
-      </div>
-    `;
-
     const contentKey = `${tourName}|${tcVal}|${startVal}|${endVal}|${tojdorNick}|${challengers.join(",")}|${sched.statusText}|${JSON.stringify(readPredictions())}`;
 
     if (!banner) {
       banner = document.createElement("section");
       banner.id = BANNER_ID;
-      banner.innerHTML = html;
-      lastBannerHtml = html;
-      lastBannerShownKey = contentKey;
       mount.prepend(banner);
     } else {
       banner.classList.remove("synergy-hidden-block");
       if (banner.parentElement !== mount) {
         mount.prepend(banner);
       }
-      if (contentKey !== lastBannerShownKey || !banner.innerHTML.trim()) {
-        lastBannerShownKey = contentKey;
-        lastBannerHtml = html;
-        banner.innerHTML = html;
-      }
+    }
+
+    if (contentKey !== lastBannerContentKey || !banner.innerHTML.trim()) {
+      lastBannerContentKey = contentKey;
+
+      const challengersHtml = challengers.length
+        ? challengers.map((n) => `<span class="synergy-challenger-chip">🇺🇿 ⚔️ ${escapeHtml(n)}</span>`).join("")
+        : `<span style="opacity:.75; font-size:12px;">Da’vogarlar ro‘yxati shakllanmoqda</span>`;
+
+      const pairsHtml = sched.pairs.length
+        ? sched.pairs
+            .map(([p1, p2], idx) => {
+              const matchId = `${sched.dayKey}_${normName(p1)}_vs_${normName(p2)}`;
+              const vSt = getMatchVoteStats(matchId);
+              const safeP1 = escapeHtml(p1);
+              const safeP2 = escapeHtml(p2);
+              const safeMatchId = escapeHtml(matchId);
+              return `
+                <div class="synergy-pair-card">
+                  <div class="synergy-pair-header">
+                    <span>#${idx + 1} · <strong>🇺🇿 ${safeP1}</strong> ⚔️ <strong>🇺🇿 ${safeP2}</strong></span>
+                    <span>⏱ ${tcVal}</span>
+                  </div>
+                  <div class="synergy-pred-btns">
+                    <button type="button" class="synergy-pred-btn ${vSt.myVote === "p1" ? "voted" : ""}" data-match-id="${safeMatchId}" data-choice="p1">
+                      🏆 ${safeP1} (${vSt.p1Pct}%)
+                    </button>
+                    <button type="button" class="synergy-pred-btn ${vSt.myVote === "draw" ? "voted" : ""}" data-match-id="${safeMatchId}" data-choice="draw">
+                      🤝 Durang (${vSt.drawPct}%)
+                    </button>
+                    <button type="button" class="synergy-pred-btn ${vSt.myVote === "p2" ? "voted" : ""}" data-match-id="${safeMatchId}" data-choice="p2">
+                      🏆 ${safeP2} (${vSt.p2Pct}%)
+                    </button>
+                  </div>
+                  <div class="synergy-pred-bar">
+                    <div class="synergy-pred-seg-p1" style="width:${vSt.total ? vSt.p1Pct : 34}%"></div>
+                    <div class="synergy-pred-seg-draw" style="width:${vSt.total ? vSt.drawPct : 32}%"></div>
+                    <div class="synergy-pred-seg-p2" style="width:${vSt.total ? vSt.p2Pct : 34}%"></div>
+                  </div>
+                  <div class="synergy-pred-meta">
+                    <span>Jami ovozlar: ${vSt.total} ta (${vSt.p1} / ${vSt.draw} / ${vSt.p2})</span>
+                    <span>${vSt.myVote ? "✅ Sizning taxminingiz saqlandi" : "🔮 Kim yutishini taxmin qiling"}</span>
+                  </div>
+                </div>
+              `;
+            })
+            .join("")
+        : `<div style="opacity:.85; font-size:12px; margin-top:6px;">${escapeHtml(sched.statusText)}</div>`;
+
+      banner.innerHTML = `
+        <div class="synergy-crown-top">
+          <div class="synergy-crown-icon-big">👑</div>
+          <h2 class="synergy-crown-tour-name">${tourName}</h2>
+          <div class="synergy-crown-time-row">
+            <span class="synergy-time-pill">⏱ Vaqt nazorati: ${tcVal}</span>
+            <span class="synergy-time-pill">🟢 Boshlanish: ${startVal}</span>
+            <span class="synergy-time-pill">🔴 Tugash: ${endVal}</span>
+          </div>
+        </div>
+        <div class="synergy-crown-grid">
+          <div class="synergy-crown-box">
+            <div class="synergy-crown-box-label">👑 Amaldagi Tojdor</div>
+            <div class="synergy-tojdor-nick">🇺🇿 ${escapeHtml(tojdorNick)}</div>
+          </div>
+          <div class="synergy-crown-box">
+            <div class="synergy-crown-box-label">⚔️ Da’vogarlar (${challengers.length})</div>
+            <div class="synergy-challengers-list">${challengersHtml}</div>
+          </div>
+        </div>
+        <div class="synergy-schedule-box">
+          <div class="synergy-crown-box-label">📅 Avtomatik Juftliklar va Prediction · ${escapeHtml(sched.statusText)}</div>
+          ${pairsHtml}
+        </div>
+      `;
     }
 
     if (banner.dataset.predBound !== "1") {
@@ -4024,7 +3969,7 @@ function updatePresenceCountsFromState(stateObj) {
         endEl.dataset.synergyEndBound = "1";
         endEl.addEventListener("change", () => {
           applyEndTimeUpdateNow();
-          scheduleRunAll(true);
+          scheduleRunAll();
         });
       }
 
@@ -4104,10 +4049,8 @@ function updatePresenceCountsFromState(stateObj) {
           });
           writeCrown({ champion: first && first.cleanName ? first.cleanName : cur.champion, timeControl: nextTc });
           chk.checked = false;
-          lastBannerHtml = "";
-          lastBannerShownKey = "";
-          lastBadgesSig = "";
-          scheduleRunAll(true);
+          lastBannerContentKey = "";
+          scheduleRunAll();
         } catch (_) {}
       });
     }
@@ -4301,7 +4244,7 @@ function updatePresenceCountsFromState(stateObj) {
     closeIconPanelClean();
     setActiveGameForPlayers(whiteNick, blackNick, game);
     lastGameHtml = "";
-    scheduleRunAll(true);
+    scheduleRunAll();
   }
 
   function finishGame(game, winnerSideOrDraw, reasonText) {
@@ -4323,7 +4266,7 @@ function updatePresenceCountsFromState(stateObj) {
     legalTargets = [];
     setActiveGameForPlayers(game.white, game.black, game);
     lastGameHtml = "";
-    scheduleRunAll(true);
+    scheduleRunAll();
   }
 
   function makeBoardMove(r1, c1, r2, c2) {
@@ -4390,7 +4333,7 @@ function updatePresenceCountsFromState(stateObj) {
 
     setActiveGameForPlayers(game.white, game.black, game);
     lastGameHtml = "";
-    scheduleRunAll(true);
+    scheduleRunAll();
     return true;
   }
 
@@ -4410,9 +4353,9 @@ function updatePresenceCountsFromState(stateObj) {
     hub.invites = hub.invites.slice(0, 30);
     writeHubState(hub);
     lastOnlineHtml = "";
-    lastDrawerHtml = "";
+    lastDrawerKey = "";
     lastQuickBarSig = "";
-    scheduleRunAll(true);
+    scheduleRunAll();
   }
 
   function respondToInvite(inviteId, accept) {
@@ -4426,9 +4369,9 @@ function updatePresenceCountsFromState(stateObj) {
     if (accept) startMatch(inv.from, inv.to, inv.tc);
     else {
       lastOnlineHtml = "";
-      lastDrawerHtml = "";
+      lastDrawerKey = "";
       lastQuickBarSig = "";
-      scheduleRunAll(true);
+      scheduleRunAll();
     }
   }
 
@@ -4449,19 +4392,19 @@ function updatePresenceCountsFromState(stateObj) {
     writeHubState(hub);
     searchStatus = "searching";
     lastPlaySkeletonSig = "";
-    scheduleRunAll(true);
+    scheduleRunAll();
 
     if (searchTimer) clearTimeout(searchTimer);
     searchTimer = setTimeout(() => {
       const currentGame = getActiveGame();
       if (currentGame && currentGame.status === "active") {
         searchStatus = "idle";
-        scheduleRunAll(true);
+        scheduleRunAll();
         return;
       }
       searchStatus = "not_found";
       lastPlaySkeletonSig = "";
-      scheduleRunAll(true);
+      scheduleRunAll();
     }, 1400);
   }
 
@@ -4501,7 +4444,7 @@ function updatePresenceCountsFromState(stateObj) {
       const txt = (el.textContent || "").trim();
       if (!txt || txt.length > 80) continue;
       const hasOnlineIndicator =
-        /online|onlayn/i.test(txt) ||
+        /\bonline\b|\bonlayn\b/i.test(txt) ||
         el.classList.contains("online") ||
         el.classList.contains("is-online") ||
         el.getAttribute("data-online") === "true" ||
@@ -4509,7 +4452,9 @@ function updatePresenceCountsFromState(stateObj) {
       if (!hasOnlineIndicator) continue;
 
       const parent = el.closest("li, tr, .player-card, .user-row, .online-item, div") || el;
-      const cleanNick = cleanNickText((parent.textContent || txt).split(/[\n•|·]/)[0]);
+      const rawFirst = (parent.textContent || txt).split(/[\n•|·]/)[0];
+      if (/offline|offlayn/i.test(rawFirst)) continue;
+      const cleanNick = cleanNickText(rawFirst);
       if (!cleanNick || cleanNick.length < 2) continue;
       if (slugify(cleanNick) === slugify(me.nick)) continue;
 
@@ -4719,23 +4664,21 @@ function updatePresenceCountsFromState(stateObj) {
   }
 
   function renderTopIconDrawer() {
-    const mount = getMountTarget();
     let drawer = document.getElementById(DRAWER_SECTION_ID);
 
-    if (!activeIconPanel || !mount) {
+    if (!activeIconPanel) {
       if (drawer && !drawer.classList.contains("synergy-hidden-block")) {
         drawer.classList.add("synergy-hidden-block");
       }
-      restoreHiddenByDrawer();
       return;
     }
 
     if (!drawer) {
       drawer = document.createElement("section");
       drawer.id = DRAWER_SECTION_ID;
-      mount.prepend(drawer);
-    } else if (drawer.parentElement !== mount) {
-      mount.prepend(drawer);
+      document.body.appendChild(drawer);
+    } else if (drawer.parentElement !== document.body) {
+      document.body.appendChild(drawer);
     }
     drawer.classList.remove("synergy-hidden-block");
 
@@ -4746,6 +4689,22 @@ function updatePresenceCountsFromState(stateObj) {
     const unreadMsgs = getUnreadMessages();
     const meta = readCrownTourMeta();
     const st = getSettings();
+
+    const drawerKey = JSON.stringify({
+      activeIconPanel,
+      activeSettingsTab,
+      settingsNotice,
+      selectedTc,
+      me: me.nick,
+      online: onlinePlayers.map((p) => p.nick),
+      msgsLen: allMsgs.length,
+      unreadLen: unreadMsgs.length,
+      invitesLen: hub.invites.length,
+      st
+    });
+
+    if (drawerKey === lastDrawerKey && drawer.innerHTML.trim()) return;
+    lastDrawerKey = drawerKey;
 
     let bodyHtml = "";
 
@@ -4952,20 +4911,13 @@ function updatePresenceCountsFromState(stateObj) {
       settings: "⚙️ Sozlamalar"
     };
 
-    const nextHtml = `
+    drawer.innerHTML = `
       <div class="sp-header">
         <h2 class="sp-title">${titles[activeIconPanel] || "Boshqaruv"}</h2>
         <button type="button" class="sp-secondary-btn" data-close-icon-drawer="1">Yopish</button>
       </div>
       ${bodyHtml}
     `;
-
-    if (nextHtml !== lastDrawerHtml || !drawer.innerHTML.trim()) {
-      lastDrawerHtml = nextHtml;
-      drawer.innerHTML = nextHtml;
-    }
-
-    syncDrawerExclusiveView(drawer);
   }
 
   function buildGameBoardHtml(activeGame, st) {
@@ -5130,25 +5082,35 @@ function updatePresenceCountsFromState(stateObj) {
           standingsBtn.parentElement.insertBefore(navBtn, standingsBtn);
         }
       }
-    } else if (navBtn) {
-      navBtn.classList.add("synergy-hidden-block");
+    } else {
+      const aside = document.querySelector("aside, nav, .sidebar, .side-nav");
+      if (aside) {
+        if (!navBtn) {
+          navBtn = document.createElement("button");
+          navBtn.type = "button";
+          navBtn.id = SIDEBAR_PLAY_BTN_ID;
+          navBtn.setAttribute("data-toggle-play-tab", "1");
+          navBtn.textContent = "♟ O‘ynash";
+          aside.prepend(navBtn);
+        }
+        navBtn.classList.toggle("active", playTabOpen);
+      }
     }
 
-    const mount = getStandingsMountTarget()?.parent || getMountTarget();
     if (!section) {
       section = document.createElement("section");
       section.id = PLAY_SECTION_ID;
+      document.body.appendChild(section);
+    } else if (section.parentElement !== document.body) {
+      document.body.appendChild(section);
     }
 
-    if (!playTabOpen || !mount || activeIconPanel !== null) {
+    if (!playTabOpen) {
       section.classList.add("synergy-hidden-block");
       return;
     }
 
     section.classList.remove("synergy-hidden-block");
-    if (section.parentElement !== mount) {
-      mount.prepend(section);
-    }
 
     const me = getSelfPlayer();
     const st = getSettings();
@@ -5263,8 +5225,8 @@ function updatePresenceCountsFromState(stateObj) {
   }
 
   function bindGlobalEvents() {
-    if (document.body.dataset.synergyAllEventsBound === "14") return;
-    document.body.dataset.synergyAllEventsBound = "14";
+    if (document.body.dataset.synergyAllEventsBound === "15") return;
+    document.body.dataset.synergyAllEventsBound = "15";
 
     document.addEventListener("submit", (e) => {
       const gameForm = e.target.closest("[data-game-chat-form]");
@@ -5294,18 +5256,16 @@ function updatePresenceCountsFromState(stateObj) {
       const clickedNavOrLink = e.target.closest("a, button, [role='tab'], nav [class*='nav'], aside [class*='nav']");
       if (
         clickedNavOrLink &&
-        !clickedNavOrLink.closest(`#${DRAWER_SECTION_ID}, #${SIDEBAR_QUICKBAR_ID}, #${INVITE_TOAST_ID}`)
+        !clickedNavOrLink.closest(`#${DRAWER_SECTION_ID}, #${PLAY_SECTION_ID}, #${SIDEBAR_QUICKBAR_ID}, #${INVITE_TOAST_ID}, #${SIDEBAR_PLAY_BTN_ID}`)
       ) {
         const txt = (clickedNavOrLink.textContent || "").trim();
         if (
           clickedNavOrLink.tagName === "A" ||
           /bosh sahifa|turnir jadvali|qatnashish|o‘yinchilar|admin|home/i.test(txt)
         ) {
-          if (activeIconPanel !== null) {
-            closeIconPanelClean();
-            scheduleRunAll(true);
-            return;
-          }
+          closeIconPanelClean();
+          playTabOpen = false;
+          scheduleRunAll();
         }
       }
 
@@ -5314,7 +5274,7 @@ function updatePresenceCountsFromState(stateObj) {
         playTabOpen = !playTabOpen;
         if (playTabOpen) closeIconPanelClean();
         lastPlaySkeletonSig = "";
-        scheduleRunAll(true);
+        scheduleRunAll();
         return;
       }
 
@@ -5329,17 +5289,17 @@ function updatePresenceCountsFromState(stateObj) {
           playTabOpen = false;
           settingsNotice = "";
           if (activeIconPanel === "messages") markIncomingMessagesRead();
-          lastDrawerHtml = "";
+          lastDrawerKey = "";
           lastQuickBarSig = "";
         }
-        scheduleRunAll(true);
+        scheduleRunAll();
         return;
       }
 
       if (e.target.closest("[data-close-icon-drawer='1']")) {
         e.preventDefault();
         closeIconPanelClean();
-        scheduleRunAll(true);
+        scheduleRunAll();
         return;
       }
 
@@ -5381,16 +5341,16 @@ function updatePresenceCountsFromState(stateObj) {
         e.preventDefault();
         const act = sAction.getAttribute("data-s-action");
         const cur = getSettings();
-        if (act === "all") { activeSettingsTab = "all"; settingsNotice = ""; lastDrawerHtml = ""; }
-        else if (act === "sidebar") { activeSettingsTab = "sidebar"; settingsNotice = ""; lastDrawerHtml = ""; }
-        else if (act === "help") { activeSettingsTab = "help"; settingsNotice = ""; lastDrawerHtml = ""; }
+        if (act === "all") { activeSettingsTab = "all"; settingsNotice = ""; lastDrawerKey = ""; }
+        else if (act === "sidebar") { activeSettingsTab = "sidebar"; settingsNotice = ""; lastDrawerKey = ""; }
+        else if (act === "help") { activeSettingsTab = "help"; settingsNotice = ""; lastDrawerKey = ""; }
         else if (act === "lightui") writeSettings({ lightUi: !cur.lightUi }, !cur.lightUi ? "Light UI yoqildi" : "Qorong‘i rejim yoqildi");
         else if (act === "collapse") writeSettings({ sidebarCollapsed: !cur.sidebarCollapsed }, !cur.sidebarCollapsed ? "Yon menyu ixchamlashtirildi" : "Yon menyu ochildi");
         else if (act === "logout") {
           setVal(PLAY_SELF_ID_KEY, "");
           closeIconPanelClean();
         }
-        scheduleRunAll(true);
+        scheduleRunAll();
         return;
       }
 
@@ -5407,8 +5367,8 @@ function updatePresenceCountsFromState(stateObj) {
         selectedTc = tcBtn.getAttribute("data-select-tc") || "10+0";
         searchStatus = "idle";
         lastPlaySkeletonSig = "";
-        lastDrawerHtml = "";
-        scheduleRunAll(true);
+        lastDrawerKey = "";
+        scheduleRunAll();
         return;
       }
 
@@ -5457,7 +5417,7 @@ function updatePresenceCountsFromState(stateObj) {
             selectedSquare = null;
             legalTargets = [];
             lastGameHtml = "";
-            scheduleRunAll(true);
+            scheduleRunAll();
             return;
           }
           if (makeBoardMove(sr, sc, r, c)) return;
@@ -5467,7 +5427,7 @@ function updatePresenceCountsFromState(stateObj) {
           selectedSquare = [r, c];
           legalTargets = getLegalMovesForSquare(game.board, r, c, turnIsWhite, castling);
           lastGameHtml = "";
-          scheduleRunAll(true);
+          scheduleRunAll();
         }
         return;
       }
@@ -5496,7 +5456,7 @@ function updatePresenceCountsFromState(stateObj) {
         selectedSquare = null;
         legalTargets = [];
         lastGameHtml = "";
-        scheduleRunAll(true);
+        scheduleRunAll();
       }
     });
   }
@@ -5542,31 +5502,13 @@ function updatePresenceCountsFromState(stateObj) {
     }
   }
 
-  function scheduleRunAll(immediate = false) {
-    if (immediate) {
-      if (debounceTimer) {
-        clearTimeout(debounceTimer);
-        debounceTimer = null;
-      }
-      if (rafScheduled) return;
-      rafScheduled = true;
-      window.requestAnimationFrame(() => {
-        rafScheduled = false;
-        runAll();
-      });
-      return;
-    }
-
-    if (debounceTimer) return;
-    debounceTimer = setTimeout(() => {
-      debounceTimer = null;
-      if (rafScheduled) return;
-      rafScheduled = true;
-      window.requestAnimationFrame(() => {
-        rafScheduled = false;
-        runAll();
-      });
-    }, 900);
+  function scheduleRunAll() {
+    if (rafScheduled) return;
+    rafScheduled = true;
+    window.requestAnimationFrame(() => {
+      rafScheduled = false;
+      runAll();
+    });
   }
 
   function attachObserver() {
@@ -5581,7 +5523,7 @@ function updatePresenceCountsFromState(stateObj) {
           `#${PLAY_SECTION_ID}, #${DRAWER_SECTION_ID}, #${INVITE_TOAST_ID}, #${BANNER_ID}, #${SIDEBAR_QUICKBAR_ID}, #${SIDEBAR_PLAY_BTN_ID}, #synergyProfileChampHistory, .synergy-champ-tag, .synergy-crown-badge`
         );
       });
-      if (meaningful) scheduleRunAll(false);
+      if (meaningful) scheduleRunAll();
     });
     globalObserver.observe(document.body, {
       childList: true,
@@ -5591,7 +5533,7 @@ function updatePresenceCountsFromState(stateObj) {
 
   bindGlobalEvents();
   pullFromCloudOnce();
-  scheduleRunAll(true);
+  runAll();
   attachObserver();
 
   if (!clockInterval) clockInterval = setInterval(tickActiveClock, 1000);
@@ -5599,24 +5541,28 @@ function updatePresenceCountsFromState(stateObj) {
 
   window.addEventListener("hashchange", () => {
     closeIconPanelClean();
+    playTabOpen = false;
     lastProfileHtml = "";
     lastPlaySkeletonSig = "";
     lastOnlineHtml = "";
     lastGameHtml = "";
-    lastBadgesSig = "";
-    scheduleRunAll(true);
+    scheduleRunAll();
   });
 
   window.addEventListener("storage", () => {
-    lastBannerHtml = "";
-    lastBannerShownKey = "";
+    lastBannerContentKey = "";
     lastOnlineHtml = "";
     lastGameHtml = "";
-    lastDrawerHtml = "";
+    lastDrawerKey = "";
     lastQuickBarSig = "";
-    lastBadgesSig = "";
-    scheduleRunAll(true);
+    scheduleRunAll();
   });
+
+  window.__synergyCleanCleanup = () => {
+    if (globalObserver) globalObserver.disconnect();
+    if (clockInterval) clearInterval(clockInterval);
+    if (cloudSyncTimer) clearInterval(cloudSyncTimer);
+  };
 })();
 </script>
 </body></html>
