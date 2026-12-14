@@ -2796,13 +2796,23 @@ function updatePresenceCountsFromState(stateObj) {
         --synergy-sb-left: ${lastSidebarLeftPx}px;
       }
       ${lightUiCss}
-      ${collapseCss}
+     ${collapseCss}
 
-           #${SIDEBAR_PLAY_BTN_ID} {
-        background: transparent !important;
-        border: none !important;
-        box-shadow: none !important;
-      }
+/* Chap menyu fonini qotirish - Afisha o'chib-yonganda o'zgarmasligi uchun */
+aside, .sidebar, .side-nav, nav {
+  background: #1a1408 !important;
+  background-color: #1a1408 !important;
+  backdrop-filter: none !important;
+}
+
+#${SIDEBAR_PLAY_BTN_ID} {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  color: #fbbf24 !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+}
       #${SIDEBAR_PLAY_BTN_ID}.active {
         background: rgba(251, 191, 36, 0.15) !important;
       }
