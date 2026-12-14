@@ -2904,9 +2904,15 @@ function updatePresenceCountsFromState(stateObj) {
         background: linear-gradient(160deg, rgba(24, 16, 8, 0.996), rgba(10, 8, 6, 0.998)) !important;
         color: #f5f5f4;
         box-shadow: -12px 0 40px rgba(0, 0, 0, 0.75);
-        box-sizing: border-box !important;
-      }
-      @media (max-width: 820px) {
+          box-sizing: border-box !important;
+}  <- mana shu } ni qo'sh
+#${PLAY_SECTION_ID} {
+  pointer-events: none !important;
+}
+#${PLAY_SECTION_ID} > * {
+  pointer-events: auto !important;
+}
+@media (max-width: 820px) {
         #${DRAWER_SECTION_ID}, #${PLAY_SECTION_ID} {
           left: 0 !important;
           right: 0 !important;
@@ -3772,7 +3778,7 @@ function updatePresenceCountsFromState(stateObj) {
     const mount = getMountTarget();
     let banner = document.getElementById(BANNER_ID);
 
-    if (!hasExplicitCrown || !onHome || !mount) {
+    if (!onHome || !mount) {
       if (banner && !banner.classList.contains("synergy-hidden-block")) {
         banner.classList.add("synergy-hidden-block");
       }
@@ -5097,36 +5103,23 @@ function updatePresenceCountsFromState(stateObj) {
     let navBtn = document.getElementById(SIDEBAR_PLAY_BTN_ID);
     let section = document.getElementById(PLAY_SECTION_ID);
 
-       if (!navBtn) {
-  // Turnir jadvali tugmasini aynan nusxalaymiz - uslubi 100% bir xil bo'lishi uchun
-  const template = standingsBtn || homeBtn;
-  if (template) {
-    navBtn = template.cloneNode(true);
-    navBtn.id = SIDEBAR_PLAY_BTN_ID;
-    navBtn.removeAttribute("href");
-    navBtn.removeAttribute("onclick");
-    navBtn.setAttribute("data-toggle-play-tab", "1");
-    // Oldingi qora rangli style larni tozalaymiz
-    navBtn.removeAttribute("style");
-    navBtn.querySelectorAll("*").forEach(n => n.removeAttribute("style"));
-  } else {
-    navBtn = document.createElement("button");
-    navBtn.type = "button";
-    navBtn.id = SIDEBAR_PLAY_BTN_ID;
-    navBtn.setAttribute("data-toggle-play-tab", "1");
-  }
+      if (!navBtn) {
+  navBtn = document.createElement("button");
+  navBtn.type = "button";
+  navBtn.id = SIDEBAR_PLAY_BTN_ID;
+  navBtn.setAttribute("data-toggle-play-tab", "1");
+  // Bosilishni o'zimiz boshqaramiz - klondagi eski linkka o'tib ketmasligi uchun
+  navBtn.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    playTabOpen = !playTabOpen;
+    scheduleRunAll();
+  });
 }
-        navBtn.classList.remove("synergy-hidden-block");
+  navBtn.classList.remove("synergy-hidden-block");
 navBtn.classList.toggle("active", playTabOpen);
-// Klonlangan tugmaning uslubiga tegmaymiz, faqat yozuvini almashtiramiz
-navBtn.removeAttribute("style");
-navBtn.querySelectorAll("*").forEach(n => n.removeAttribute("style"));
-const textNode = Array.from(navBtn.querySelectorAll("*")).find(el => /turnir|bosh sahifa/i.test(el.textContent || ""));
-if (textNode) {
-  textNode.textContent = "O‘ynash";
-} else {
-  navBtn.textContent = "♟ O‘ynash";
-}
+navBtn.textContent = "♟ O‘ynash";
+navBtn.style.setProperty("pointer-events", "auto", "important");
     if (homeBtn && homeBtn.parentElement && standingsBtn && standingsBtn.parentElement === homeBtn.parentElement) {
       if (homeBtn.nextElementSibling !== navBtn) {
         homeBtn.insertAdjacentElement("afterend", navBtn);
