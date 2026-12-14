@@ -2026,9 +2026,9 @@ function updatePresenceCountsFromState(stateObj) {
   const BANNER_ID = "synergyCrownPromoBanner";
   const SUPABASE_TABLE = "tournament_champion_state";
 
-  // Rasm faylini loyihaga qo'shing (masalan: "./crown-bg.jpg" yoki "./crown-bg.png")
-  // Fayl topilmasa ham buzilgan rasm belgisi chiqmaydi, pastdagi chiroyli fon ko'rinadi.
-  const CROWN_BANNER_IMAGE_URL = "./crown-bg.jpg";
+  // Rasm faylini loyiha papkasiga "crown-bg.avif" (yoki boshqa nom bilan) qo'ying
+  // va shu o'zgaruvchiga uning yo'lini yozing.
+  const CROWN_BANNER_IMAGE_URL = "./crown-bg.avif";
 
   const mem = {};
   let isLocking = false;
@@ -2104,14 +2104,17 @@ function updatePresenceCountsFromState(stateObj) {
     const s = String(raw).trim();
     const d = new Date(s);
     if (!Number.isNaN(d.getTime())) return d;
-    const m = s.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})(?:\s+(\d{1,2}):(\d{2})(?:\s*(AM|PM))?)?/i);
+    const m = s.match(
+      /^(\d{1,2})[./-](\d{1,2})[./-](\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(AM|PM))?)?/i
+    );
     if (m) {
       let hr = parseInt(m[4] || "0", 10);
       const min = parseInt(m[5] || "0", 10);
-      const ap = (m[6] || "").toUpperCase();
+      const sec = parseInt(m[6] || "0", 10);
+      const ap = (m[7] || "").toUpperCase();
       if (ap === "PM" && hr < 12) hr += 12;
       if (ap === "AM" && hr === 12) hr = 0;
-      const dt = new Date(parseInt(m[3], 10), parseInt(m[1], 10) - 1, parseInt(m[2], 10), hr, min, 0);
+      const dt = new Date(parseInt(m[3], 10), parseInt(m[1], 10) - 1, parseInt(m[2], 10), hr, min, sec);
       if (!Number.isNaN(dt.getTime())) return dt;
     }
     return null;
@@ -2389,10 +2392,10 @@ function updatePresenceCountsFromState(stateObj) {
   function getBannerBackgroundCss() {
     const svgPattern = encodeURIComponent(`
       <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-        <rect width="64" height="64" fill="rgba(251,191,36,0.045)"/>
-        <rect x="64" y="64" width="64" height="64" fill="rgba(251,191,36,0.045)"/>
-        <polygon points="32,14 38,26 52,24 42,35 45,49 32,42 19,49 22,35 12,24 26,26" fill="none" stroke="rgba(251,191,36,0.12)" stroke-width="1"/>
-        <polygon points="96,78 102,90 116,88 106,99 109,113 96,106 83,113 86,99 76,88 90,90" fill="none" stroke="rgba(251,191,36,0.12)" stroke-width="1"/>
+        <rect width="64" height="64" fill="rgba(251,191,36,0.05)"/>
+        <rect x="64" y="64" width="64" height="64" fill="rgba(251,191,36,0.05)"/>
+        <polygon points="32,14 38,26 52,24 42,35 45,49 32,42 19,49 22,35 12,24 26,26" fill="none" stroke="rgba(251,191,36,0.13)" stroke-width="1"/>
+        <polygon points="96,78 102,90 116,88 106,99 109,113 96,106 83,113 86,99 76,88 90,90" fill="none" stroke="rgba(251,191,36,0.13)" stroke-width="1"/>
       </svg>
     `);
 
@@ -2400,11 +2403,11 @@ function updatePresenceCountsFromState(stateObj) {
     if (customUrl) {
       const safe = customUrl.replace(/"/g, "%22");
       return `
-        background-color: #101418;
+        background-color: #0e1318;
         background-image:
-          linear-gradient(155deg, rgba(12, 16, 20, 0.56), rgba(8, 10, 13, 0.76)),
+          linear-gradient(155deg, rgba(12, 16, 20, 0.54), rgba(8, 10, 13, 0.76)),
           url("${safe}"),
-          radial-gradient(circle at 50% 0%, rgba(251, 191, 36, 0.22), transparent 58%),
+          radial-gradient(circle at 50% 0%, rgba(251, 191, 36, 0.24), transparent 58%),
           linear-gradient(155deg, rgba(36, 22, 6, 0.95), rgba(10, 6, 2, 0.99));
         background-size: cover, cover, cover, cover;
         background-position: center, center, center, center;
@@ -2415,8 +2418,8 @@ function updatePresenceCountsFromState(stateObj) {
     return `
       background-color: #130b05;
       background-image:
-        radial-gradient(circle at 50% 0%, rgba(251, 191, 36, 0.26), transparent 58%),
-        radial-gradient(circle at 85% 85%, rgba(217, 119, 6, 0.20), transparent 50%),
+        radial-gradient(circle at 50% 0%, rgba(251, 191, 36, 0.28), transparent 58%),
+        radial-gradient(circle at 85% 85%, rgba(217, 119, 6, 0.22), transparent 50%),
         linear-gradient(155deg, rgba(42, 24, 6, 0.95), rgba(10, 6, 2, 0.99)),
         url("data:image/svg+xml,${svgPattern}");
       background-size: cover, cover, cover, 128px 128px;
@@ -2434,8 +2437,8 @@ function updatePresenceCountsFromState(stateObj) {
     }
     st.textContent = `
       #adminCrownInline {
-        display: inline-flex;
-        align-items: center;
+        display: inline-flex !important;
+        align-items: center !important;
         gap: 6px;
         margin-left: 10px;
         padding: 6px 10px;
@@ -2445,9 +2448,14 @@ function updatePresenceCountsFromState(stateObj) {
         color: #fbbf24;
         font-weight: 700;
         font-size: 13px;
-        vertical-align: middle;
+        vertical-align: middle !important;
         cursor: pointer;
-        white-space: nowrap;
+        white-space: nowrap !important;
+        flex-shrink: 0;
+        position: static !important;
+        top: auto !important;
+        bottom: auto !important;
+        transform: none !important;
       }
       #adminCrownInline input[type="checkbox"] {
         width: 15px;
@@ -2457,6 +2465,7 @@ function updatePresenceCountsFromState(stateObj) {
         cursor: pointer;
       }
       #adminCrownTimeInput {
+        display: inline-block !important;
         margin-left: 8px;
         padding: 6px 10px;
         width: 145px;
@@ -2465,7 +2474,12 @@ function updatePresenceCountsFromState(stateObj) {
         background: #0d0a04;
         color: #f5f5f4;
         font-size: 13px;
-        vertical-align: middle;
+        vertical-align: middle !important;
+        flex-shrink: 0;
+        position: static !important;
+        top: auto !important;
+        bottom: auto !important;
+        transform: none !important;
       }
       #adminCrownTimeInput::placeholder {
         color: rgba(245, 245, 244, 0.5);
@@ -2537,6 +2551,9 @@ function updatePresenceCountsFromState(stateObj) {
         visibility: visible !important;
         transition: none !important;
         animation: none !important;
+      }
+      #${BANNER_ID} img {
+        display: none !important;
       }
       #${BANNER_ID}.synergy-banner-hidden {
         display: none !important;
@@ -2851,7 +2868,7 @@ function updatePresenceCountsFromState(stateObj) {
       else if (!endTime && /end|tugash|tugay|finish|until|to\b|atour-end/i.test(metaStr)) endTime = val;
     }
     const endEl = document.getElementById("atour-end");
-    if (!endTime && endEl && String(endEl.value || "").trim()) {
+    if (endEl && String(endEl.value || "").trim()) {
       endTime = String(endEl.value || "").trim();
     }
     return { startTime, endTime };
@@ -2900,18 +2917,19 @@ function updatePresenceCountsFromState(stateObj) {
   }
 
   function syncCrownScheduleAndWinner(meta, standings) {
-    if (!meta || !meta.active) {
+    const freshMeta = readCrownTourMeta() || meta;
+    if (!freshMeta || !freshMeta.active) {
       return { statusText: "", pairs: [], dayKey: "", dayNumber: 0, restToday: false, finished: false };
     }
 
-    const startDt = parseDateAny(meta.startTime);
-    const endDt = parseDateAny(meta.endTime);
+    const startDt = parseDateAny(freshMeta.startTime);
+    const endDt = parseDateAny(freshMeta.endTime);
     const now = new Date();
 
     const poolPlayers = [
       ...new Set([
-        ...(Array.isArray(meta.challengers) ? meta.challengers : []),
-        ...(meta.tojdor ? [meta.tojdor] : []),
+        ...(Array.isArray(freshMeta.challengers) ? freshMeta.challengers : []),
+        ...(freshMeta.tojdor ? [freshMeta.tojdor] : []),
         ...standings.map((s) => s.name)
       ])
     ]
@@ -2919,24 +2937,24 @@ function updatePresenceCountsFromState(stateObj) {
       .filter(Boolean);
 
     if (endDt && now >= endDt) {
-      const topPlayer = standings[0] ? standings[0].name : meta.tojdor || poolPlayers[0] || "";
+      const topPlayer = standings[0] ? standings[0].name : freshMeta.tojdor || poolPlayers[0] || "";
       if (topPlayer) {
         const crown = readCrown();
-        if (normName(crown.champion) !== normName(topPlayer) || normName(meta.tojdor) !== normName(topPlayer)) {
+        if (normName(crown.champion) !== normName(topPlayer) || normName(freshMeta.tojdor) !== normName(topPlayer)) {
           writeCrown({
             champion: normName(topPlayer),
-            timeControl: meta.timeControl || crown.timeControl || getActiveTimeControl()
+            timeControl: freshMeta.timeControl || crown.timeControl || getActiveTimeControl()
           });
           writeCrownTourMeta({
-            ...meta,
+            ...freshMeta,
             tojdor: topPlayer,
             winnerDeclaredAt: now.toISOString()
           });
-          recordChampionTitle(topPlayer, meta.timeControl || getActiveTimeControl(), standings[0]?.points || "");
+          recordChampionTitle(topPlayer, freshMeta.timeControl || getActiveTimeControl(), standings[0]?.points || "");
         }
       }
       return {
-        statusText: "Turnir yakunlangan — Yangi Tojdor aniqlandi",
+        statusText: `Turnir yakunlangan (${formatDateTimeNice(endDt.toISOString())}) — Yangi Tojdor aniqlandi`,
         pairs: [],
         dayKey: "",
         dayNumber: 0,
@@ -3027,6 +3045,20 @@ function updatePresenceCountsFromState(stateObj) {
     writeChampHistory(hist);
     writeCurrentChampion(cleanPlayer);
     return true;
+  }
+
+  function applyEndTimeUpdateNow() {
+    const meta = readCrownTourMeta();
+    const { endTime } = extractStartAndEndTimes();
+    if (!meta || !meta.active || !endTime) return;
+    if (meta.endTime === endTime) return;
+
+    writeCrownTourMeta({
+      ...meta,
+      endTime,
+      updatedAt: Date.now()
+    });
+    lastBannerHtml = "";
   }
 
   function handleSaveTimeTriggered() {
@@ -3325,19 +3357,37 @@ function updatePresenceCountsFromState(stateObj) {
     if (oldEndInput) oldEndInput.remove();
 
     const endEl = document.getElementById("atour-end");
-    if (endEl && !document.getElementById("adminCrownInline")) {
-      const lbl = document.createElement("label");
-      lbl.id = "adminCrownInline";
-      lbl.innerHTML = `<input type="checkbox" id="adminCrownCheckbox"><span>👑 Toj turniri</span>`;
-      endEl.insertAdjacentElement("afterend", lbl);
+    if (endEl) {
+      if (endEl.dataset.synergyEndBound !== "1") {
+        endEl.dataset.synergyEndBound = "1";
+        endEl.addEventListener("change", () => {
+          applyEndTimeUpdateNow();
+          runInstantLock();
+        });
+      }
 
-      const tcInput = document.createElement("input");
-      tcInput.type = "text";
-      tcInput.id = "adminCrownTimeInput";
-      tcInput.placeholder = "Vaqt (mas: 10+5)";
-      const saved = readCrown();
-      if (saved.timeControl) tcInput.value = saved.timeControl;
-      lbl.insertAdjacentElement("afterend", tcInput);
+      let lbl = document.getElementById("adminCrownInline");
+      if (!lbl) {
+        lbl = document.createElement("label");
+        lbl.id = "adminCrownInline";
+        lbl.innerHTML = `<input type="checkbox" id="adminCrownCheckbox"><span>👑 Toj turniri</span>`;
+      }
+      if (endEl.nextElementSibling !== lbl) {
+        endEl.insertAdjacentElement("afterend", lbl);
+      }
+
+      let tcInput = document.getElementById("adminCrownTimeInput");
+      if (!tcInput) {
+        tcInput = document.createElement("input");
+        tcInput.type = "text";
+        tcInput.id = "adminCrownTimeInput";
+        tcInput.placeholder = "Vaqt (mas: 10+5)";
+        const saved = readCrown();
+        if (saved.timeControl) tcInput.value = saved.timeControl;
+      }
+      if (lbl.nextElementSibling !== tcInput) {
+        lbl.insertAdjacentElement("afterend", tcInput);
+      }
     }
 
     const cbs = Array.from(document.querySelectorAll('input[type="checkbox"]')).filter(
