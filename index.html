@@ -5097,36 +5097,36 @@ function updatePresenceCountsFromState(stateObj) {
     let navBtn = document.getElementById(SIDEBAR_PLAY_BTN_ID);
     let section = document.getElementById(PLAY_SECTION_ID);
 
-        if (!navBtn) {
-      navBtn = document.createElement("button");
-      navBtn.type = "button";
-      navBtn.id = SIDEBAR_PLAY_BTN_ID;
-      navBtn.setAttribute("data-toggle-play-tab", "1");
-      // Bosh sahifa tugmasining ko'rinishini nusxalash - birdek turishi uchun
-      if (homeBtn) {
-        navBtn.className = homeBtn.className;
-        // O'zimizning ID class ini ham saqlab qolamiz
-        navBtn.classList.add("synergy-play-nav-btn");
-      }
-    }
+       if (!navBtn) {
+  // Turnir jadvali tugmasini aynan nusxalaymiz - uslubi 100% bir xil bo'lishi uchun
+  const template = standingsBtn || homeBtn;
+  if (template) {
+    navBtn = template.cloneNode(true);
+    navBtn.id = SIDEBAR_PLAY_BTN_ID;
+    navBtn.removeAttribute("href");
+    navBtn.removeAttribute("onclick");
+    navBtn.setAttribute("data-toggle-play-tab", "1");
+    // Oldingi qora rangli style larni tozalaymiz
+    navBtn.removeAttribute("style");
+    navBtn.querySelectorAll("*").forEach(n => n.removeAttribute("style"));
+  } else {
+    navBtn = document.createElement("button");
+    navBtn.type = "button";
+    navBtn.id = SIDEBAR_PLAY_BTN_ID;
+    navBtn.setAttribute("data-toggle-play-tab", "1");
+  }
+}
         navBtn.classList.remove("synergy-hidden-block");
-    navBtn.classList.toggle("active", playTabOpen);
-    // Bosh sahifa bilan bir xil uslub - to'g'ridan-to'g'ri yozamiz, CSS yengmasligi uchun
-    navBtn.innerHTML = `<span style="color:#fbbf24;">♟</span><span>O‘ynash</span>`;
-    navBtn.style.setProperty("color", "#fbbf24", "important");
-    navBtn.style.setProperty("background", "transparent", "important");
-    navBtn.style.setProperty("border", "none", "important");
-    navBtn.style.setProperty("box-shadow", "none", "important");
-    navBtn.style.setProperty("display", "flex", "important");
-    navBtn.style.setProperty("align-items", "center", "important");
-    navBtn.style.setProperty("gap", "12px", "important");
-    navBtn.style.setProperty("width", "100%", "important");
-    navBtn.style.setProperty("padding", "14px 16px", "important");
-    navBtn.style.setProperty("font-size", "14px", "important");
-    navBtn.style.setProperty("font-weight", "700", "important");
-    navBtn.style.setProperty("letter-spacing", "0.12em", "important");
-    navBtn.style.setProperty("text-transform", "uppercase", "important");
-    navBtn.style.setProperty("opacity", "1", "important");
+navBtn.classList.toggle("active", playTabOpen);
+// Klonlangan tugmaning uslubiga tegmaymiz, faqat yozuvini almashtiramiz
+navBtn.removeAttribute("style");
+navBtn.querySelectorAll("*").forEach(n => n.removeAttribute("style"));
+const textNode = Array.from(navBtn.querySelectorAll("*")).find(el => /turnir|bosh sahifa/i.test(el.textContent || ""));
+if (textNode) {
+  textNode.textContent = "O‘ynash";
+} else {
+  navBtn.textContent = "♟ O‘ynash";
+}
     if (homeBtn && homeBtn.parentElement && standingsBtn && standingsBtn.parentElement === homeBtn.parentElement) {
       if (homeBtn.nextElementSibling !== navBtn) {
         homeBtn.insertAdjacentElement("afterend", navBtn);
@@ -5563,13 +5563,10 @@ function updatePresenceCountsFromState(stateObj) {
     }
   }
 
-    let runAllTimeout = null;
-  function scheduleRunAll() {
-    if (runAllTimeout) return;
-    runAllTimeout = setTimeout(() => {
-      runAllTimeout = null;
-      runAll();
-    }, 300);
+      function scheduleRunAll() {
+    // Miltillashni butunlay yo'qotish uchun avtomatik qayta chizish o'chirildi
+    // Sahifa faqat 1 marta chiziladi, keyin o'z-o'zidan qayta chizilmaydi
+    return;
   }
 
   function attachObserver() {
@@ -5601,14 +5598,12 @@ function updatePresenceCountsFromState(stateObj) {
   bindGlobalEvents();
   pullFromCloudOnce();
   runAll();
-  attachObserver();
+   // attachObserver(); // O'chirildi - har o'zgarishda sahifani qayta chizib miltillatardi
 
   if (!clockInterval) clockInterval = setInterval(tickActiveClock, 1000);
-  if (!cloudSyncTimer) cloudSyncTimer = setInterval(pullFromCloudOnce, 12000);
+  // if (!cloudSyncTimer) cloudSyncTimer = setInterval(pullFromCloudOnce, 12000); // O'chirildi - har 12 sekunda sahifani qayta chizib miltillatardi
 
-  window.addEventListener("resize", () => {
-    syncDrawerAndPlayPosition();
-  });
+ // window.addEventListener("resize", ...) o'chirildi - oyna o'lchami o'zgarganda sidebar siljib miltillatardi
 
   window.addEventListener("hashchange", () => {
     closeIconPanelClean();
