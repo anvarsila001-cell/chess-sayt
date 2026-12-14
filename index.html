@@ -5109,12 +5109,12 @@ function updatePresenceCountsFromState(stateObj) {
   navBtn.id = SIDEBAR_PLAY_BTN_ID;
   navBtn.setAttribute("data-toggle-play-tab", "1");
   // Bosilishni o'zimiz boshqaramiz - klondagi eski linkka o'tib ketmasligi uchun
-  navBtn.addEventListener("click", (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    playTabOpen = !playTabOpen;
-    scheduleRunAll();
-  });
+ navBtn.addEventListener("click", (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  playTabOpen = !playTabOpen;
+  runAll();
+});
 }
   navBtn.classList.remove("synergy-hidden-block");
 navBtn.classList.toggle("active", playTabOpen);
@@ -5556,11 +5556,14 @@ navBtn.style.setProperty("pointer-events", "auto", "important");
     }
   }
 
-      function scheduleRunAll() {
-    // Miltillashni butunlay yo'qotish uchun avtomatik qayta chizish o'chirildi
-    // Sahifa faqat 1 marta chiziladi, keyin o'z-o'zidan qayta chizilmaydi
-    return;
-  }
+    let runAllTimeout = null;
+function scheduleRunAll() {
+  if (runAllTimeout) return;
+  runAllTimeout = setTimeout(() => {
+    runAllTimeout = null;
+    runAll();
+  }, 300);
+}
 
   function attachObserver() {
     if (globalObserver || !document.body) return;
@@ -5591,11 +5594,10 @@ navBtn.style.setProperty("pointer-events", "auto", "important");
   bindGlobalEvents();
   pullFromCloudOnce();
   runAll();
-   // attachObserver(); // O'chirildi - har o'zgarishda sahifani qayta chizib miltillatardi
+  attachObserver();
 
   if (!clockInterval) clockInterval = setInterval(tickActiveClock, 1000);
-  // if (!cloudSyncTimer) cloudSyncTimer = setInterval(pullFromCloudOnce, 12000); // O'chirildi - har 12 sekunda sahifani qayta chizib miltillatardi
-
+ if (!cloudSyncTimer) cloudSyncTimer = setInterval(pullFromCloudOnce, 30000);
  // window.addEventListener("resize", ...) o'chirildi - oyna o'lchami o'zgarganda sidebar siljib miltillatardi
 
   window.addEventListener("hashchange", () => {
