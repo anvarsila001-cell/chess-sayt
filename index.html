@@ -5528,13 +5528,19 @@ function updatePresenceCountsFromState(stateObj) {
     });
   }
 
-  bindGlobalEvents();
-  pullFromCloudOnce();
-  runAll();
-  attachObserver();
+   function boot() {
+    bindGlobalEvents();
+    pullFromCloudOnce();
+    runAll();
+    attachObserver();
 
-  if (!clockInterval) clockInterval = setInterval(tickActiveClock, 1000);
-  if (!cloudSyncTimer) cloudSyncTimer = setInterval(pullFromCloudOnce, 12000);
+    if (!clockInterval) clockInterval = setInterval(tickActiveClock, 1000);
+    if (!cloudSyncTimer) cloudSyncTimer = setInterval(pullFromCloudOnce, 12000);
+    if (!presenceTimer) { heartbeat(); presenceTimer = setInterval(heartbeat, 10000); }
+  }
+
+  if (document.body) boot();
+  else document.addEventListener("DOMContentLoaded", boot);
 
   window.addEventListener("hashchange", () => {
     closeIconPanelClean();
