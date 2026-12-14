@@ -2029,13 +2029,13 @@ function updatePresenceCountsFromState(stateObj) {
   const SETTINGS_KEY = "synergyHubSettings_v1";
 
   const SUPABASE_TABLE = "tournament_champion_state";
-  const STYLE_ID = "synergyAllInOneStyleV1";
+  const STYLE_ID = "synergyAllInOneStyleV3";
   const BANNER_ID = "synergyCrownPromoBanner";
   const PLAY_SECTION_ID = "synergyPlaySection";
   const SETTINGS_SECTION_ID = "synergySettingsSection";
   const INVITE_TOAST_ID = "synergyInviteToastContainer";
   const PROFILE_INVITE_ID = "synergyProfileChallengeBox";
-  const PROFILE_QUICKBAR_ID = "synergyProfileQuickBar";
+  const SIDEBAR_QUICKBAR_ID = "synergySidebarQuickBar";
 
   const CROWN_BANNER_IMAGE_URL = "";
 
@@ -2064,7 +2064,9 @@ function updatePresenceCountsFromState(stateObj) {
   let globalObserver = null;
   let lastBannerHtml = "";
   let lastProfileHtml = "";
-  let lastPlaySig = "";
+  let lastPlaySkeletonSig = "";
+  let lastOnlineHtml = "";
+  let lastGameHtml = "";
   let lastAdminBindAt = 0;
   let lastCloudPushAt = 0;
   let lastCloudPullAt = 0;
@@ -2115,8 +2117,7 @@ function updatePresenceCountsFromState(stateObj) {
       lightUi: Boolean(s.lightUi),
       sidebarCollapsed: Boolean(s.sidebarCollapsed),
       showHints: s.showHints !== false,
-      showCoords: s.showCoords !== false,
-      hiddenNavItems: Array.isArray(s.hiddenNavItems) ? s.hiddenNavItems : []
+      showCoords: s.showCoords !== false
     };
   }
 
@@ -2124,7 +2125,7 @@ function updatePresenceCountsFromState(stateObj) {
     const cur = getSettings();
     const merged = { ...cur, ...next };
     writeJson(SETTINGS_KEY, merged);
-    lastPlaySig = "";
+    lastGameHtml = "";
     scheduleRunAll(true);
   }
 
@@ -2176,6 +2177,12 @@ function updatePresenceCountsFromState(stateObj) {
       .trim();
   }
 
+  function cleanTitleText(raw) {
+    return String(raw || "")
+      .replace(/^\s*\/\s*/, "")
+      .trim();
+  }
+
   function cleanNickText(raw) {
     return String(raw || "")
       .replace(/👑|🏆|⚔️|🟢|●/g, "")
@@ -2200,7 +2207,7 @@ function updatePresenceCountsFromState(stateObj) {
     for (const el of candidates) {
       if (
         el.closest(
-          `#${BANNER_ID}, #${PLAY_SECTION_ID}, #${SETTINGS_SECTION_ID}, #${INVITE_TOAST_ID}, #${PROFILE_INVITE_ID}, #${PROFILE_QUICKBAR_ID}`
+          `#${BANNER_ID}, #${PLAY_SECTION_ID}, #${SETTINGS_SECTION_ID}, #${INVITE_TOAST_ID}, #${PROFILE_INVITE_ID}, #${SIDEBAR_QUICKBAR_ID}`
         )
       ) {
         continue;
@@ -2499,7 +2506,7 @@ function updatePresenceCountsFromState(stateObj) {
     const sb = getSupabaseClient();
     if (!sb) return;
     const now = Date.now();
-    if (now - lastCloudPullAt < 2500) return;
+    if (now - lastCloudPullAt < 3000) return;
     lastCloudPullAt = now;
 
     sb.from(SUPABASE_TABLE)
@@ -2560,7 +2567,7 @@ function updatePresenceCountsFromState(stateObj) {
 
         if (changed) {
           lastBannerHtml = "";
-          lastPlaySig = "";
+          lastPlaySkeletonSig = "";
           scheduleRunAll(true);
         }
       })
@@ -2571,7 +2578,7 @@ function updatePresenceCountsFromState(stateObj) {
     const sb = getSupabaseClient();
     if (!sb) return;
     const now = Date.now();
-    if (now - lastCloudPushAt < 450) return;
+    if (now - lastCloudPushAt < 500) return;
     lastCloudPushAt = now;
 
     const crown = readCrown();
@@ -2715,7 +2722,7 @@ function updatePresenceCountsFromState(stateObj) {
           border-color: rgba(180, 83, 9, 0.45) !important;
         }
         .sp-game-side, .sp-online-panel, .sp-clock-pill, .sp-tc-btn {
-          background: rgba(255, 255, 255, 0.85) !important;
+          background: rgba(255, 255, 255, 0.88) !important;
           color: #1c1917 !important;
         }
       `
@@ -2733,6 +2740,32 @@ function updatePresenceCountsFromState(stateObj) {
     const css = `
       ${lightUiCss}
       ${collapseCss}
+
+      #${SIDEBAR_QUICKBAR_ID} {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 6px;
+        margin: 8px 6px 6px 6px;
+        padding-top: 8px;
+        border-top: 1px solid rgba(148, 163, 184, 0.22);
+      }
+      .sp-sbq-btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 7px 4px;
+        border-radius: 7px;
+        border: 1px solid transparent;
+        background: rgba(255, 255, 255, 0.04);
+        color: #cbd5e1;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      .sp-sbq-btn:hover {
+        color: #fbbf24;
+        background: rgba(251, 191, 36, 0.14);
+        border-color: rgba(251, 191, 36, 0.35);
+      }
 
       .synergy-count-locked {
         display: inline-flex !important;
@@ -2841,7 +2874,7 @@ function updatePresenceCountsFromState(stateObj) {
         position: relative;
         z-index: 1;
       }
-      #${BANNER_ID}.synergy-banner-hidden {
+      .synergy-hidden-block {
         display: none !important;
       }
       .synergy-crown-top {
@@ -3058,31 +3091,6 @@ function updatePresenceCountsFromState(stateObj) {
         font-size: 12px;
       }
 
-      #${PROFILE_QUICKBAR_ID} {
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: 8px;
-        margin-top: 10px;
-        padding-top: 10px;
-        border-top: 1px solid rgba(148, 163, 184, 0.22);
-      }
-      .sp-qbar-btn {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: 8px;
-        border-radius: 8px;
-        border: 1px solid transparent;
-        background: rgba(255, 255, 255, 0.04);
-        color: #cbd5e1;
-        cursor: pointer;
-      }
-      .sp-qbar-btn:hover {
-        color: #fbbf24;
-        background: rgba(251, 191, 36, 0.12);
-        border-color: rgba(251, 191, 36, 0.35);
-      }
-
       .sp-board-wrap { display: grid; grid-template-columns: minmax(290px, 420px) 1fr; gap: 18px; align-items: start; margin-top: 14px; }
       @media (max-width: 740px) { .sp-board-wrap { grid-template-columns: 1fr; } }
       .sp-clocks-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
@@ -3142,7 +3150,7 @@ function updatePresenceCountsFromState(stateObj) {
       .sp-game-side { padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(251, 191, 36, 0.3); background: rgba(15, 12, 9, 0.9); }
       .sp-moves { max-height: 180px; overflow-y: auto; margin: 10px 0; padding: 8px; border-radius: 8px; background: rgba(0, 0, 0, 0.35); font-size: 12px; }
 
-      .sp-settings-menu { display: flex; flex-direction: column; gap: 4px; max-width: 340px; }
+      .sp-settings-menu { display: flex; flex-direction: column; gap: 6px; max-width: 360px; }
       .sp-s-item {
         display: flex;
         align-items: center;
@@ -3151,24 +3159,39 @@ function updatePresenceCountsFromState(stateObj) {
         width: 100%;
         padding: 11px 14px;
         border-radius: 10px;
-        border: 1px solid transparent;
-        background: transparent;
-        color: #e2e8f0;
-        font-size: 15px;
+        border: 1px solid rgba(251, 191, 36, 0.16);
+        background: rgba(255, 255, 255, 0.03);
+        color: #f5f5f4;
+        font-size: 14px;
         font-weight: 600;
         cursor: pointer;
         text-align: left;
       }
-      .sp-s-item:hover { background: rgba(255, 255, 255, 0.06); }
-      .sp-s-item-left { display: inline-flex; align-items: center; gap: 14px; }
-      .sp-s-badge { font-size: 11px; padding: 3px 8px; border-radius: 999px; background: rgba(251, 191, 36, 0.16); color: #fbbf24; }
+      .sp-s-item:hover { background: rgba(251, 191, 36, 0.1); border-color: rgba(251, 191, 36, 0.4); }
+      .sp-s-item-left { display: inline-flex; align-items: center; gap: 12px; }
+      .sp-s-badge { font-size: 11px; padding: 3px 8px; border-radius: 999px; background: rgba(251, 191, 36, 0.16); color: #fbbf24; white-space: nowrap; }
       .sp-s-subpanel {
         margin-top: 14px;
-        padding: 12px 14px;
+        padding: 14px 16px;
         border-radius: 12px;
         border: 1px solid rgba(251, 191, 36, 0.3);
         background: rgba(10, 8, 6, 0.85);
         font-size: 13px;
+      }
+      .sp-s-check-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 6px 0;
+        cursor: pointer;
+        color: #f5f5f4;
+      }
+      .sp-s-check-row input[type="checkbox"] {
+        width: 16px;
+        height: 16px;
+        margin: 0;
+        flex-shrink: 0;
+        accent-color: #fbbf24;
       }
 
       #${INVITE_TOAST_ID} { position: fixed; right: 16px; bottom: 16px; z-index: 99999; display: flex; flex-direction: column; gap: 10px; max-width: 340px; }
@@ -3219,32 +3242,40 @@ function updatePresenceCountsFromState(stateObj) {
   function isOnHomeScreen() {
     const h = String(window.location.hash || "").trim().toLowerCase();
     if (h.startsWith("#p/")) return false;
-    if (/admin|tour|turnir|jadval|qatnash|board|game|play|match/i.test(h)) return false;
-
-    const boardEl = document.querySelector("chess-board, .chessboard, [data-board], canvas.board");
-    if (boardEl && isReallyVisible(boardEl)) return false;
-
-    const adminEl = document.getElementById("atour-end");
-    if (adminEl && isReallyVisible(adminEl)) return false;
+    if (/admin|tour|turnir|jadval|qatnash|board|game|play|match|players|oyinch/i.test(h)) return false;
 
     const homeEl = document.getElementById("home") || document.querySelector(".home-view, [data-view='home']");
     if (homeEl) return isReallyVisible(homeEl);
 
-    const visibleStandings = Array.from(document.querySelectorAll("table")).some(
-      (t) => !t.closest(`#${BANNER_ID}`) && isReallyVisible(t) && t.querySelectorAll("td").length >= 4
+    const visibleStandings = Array.from(document.querySelectorAll("table tr")).filter(
+      (tr) => !tr.closest(`#${BANNER_ID}`) && isReallyVisible(tr) && tr.querySelectorAll("td").length >= 3
     );
-    return !visibleStandings;
+    if (visibleStandings.length >= 2) return false;
+
+    const hasPlayOffOrStandingsHeading = Array.from(document.querySelectorAll("h1, h2, h3, h4, div, span")).some(
+      (el) =>
+        !el.closest(`#${BANNER_ID}, #${PLAY_SECTION_ID}, #${SETTINGS_SECTION_ID}`) &&
+        el.children.length <= 2 &&
+        isReallyVisible(el) &&
+        /turnir jadvali|qatnashish|o‘yinchilar|admin panel|knockout play-off/i.test((el.textContent || "").trim())
+    );
+    return !hasPlayOffOrStandingsHeading;
   }
 
   function getMountTarget() {
-    return (
-      document.getElementById("home") ||
-      document.querySelector(".home-view") ||
-      document.querySelector("[data-view='home']") ||
-      document.querySelector("main") ||
-      document.getElementById("app") ||
-      document.body
+    const homeEl = document.getElementById("home") || document.querySelector(".home-view, [data-view='home']");
+    if (homeEl && isReallyVisible(homeEl)) return homeEl;
+
+    const crownHeader = Array.from(document.querySelectorAll("div, section, h1, h2, h3")).find(
+      (el) =>
+        !el.closest(`#${BANNER_ID}, #${PLAY_SECTION_ID}, #${SETTINGS_SECTION_ID}`) &&
+        isReallyVisible(el) &&
+        /aaa-crowned|toj turniri/i.test((el.textContent || "").trim()) &&
+        el.getBoundingClientRect().height < 180
     );
+    if (crownHeader && crownHeader.parentElement) return crownHeader.parentElement;
+
+    return document.querySelector("main") || document.getElementById("app") || document.body;
   }
 
   function getActiveTimeControl() {
@@ -3325,7 +3356,7 @@ function updatePresenceCountsFromState(stateObj) {
     for (const inp of inputs) {
       if (inp.id === "adminCrownTimeInput") continue;
       const ph = String(inp.placeholder || "").toLowerCase();
-      const val = String(inp.value || "").trim();
+      const val = cleanTitleText(inp.value);
       if (val && (/turnir|nom|title|name/i.test(ph) || inp.closest("#atour-end")?.parentElement)) return val;
     }
     return "Toj Turniri";
@@ -3558,16 +3589,15 @@ function updatePresenceCountsFromState(stateObj) {
     }
   }
 
-  function lockHomeBanner(standings, crown) {
+  function lockHomeBanner(standings, crown, onHome) {
     let meta = readCrownTourMeta();
     const active = Boolean(meta && meta.active);
-    const onHome = isOnHomeScreen();
     const mount = getMountTarget();
     let banner = document.getElementById(BANNER_ID);
 
     if (!active || !onHome || !mount) {
-      if (banner && !banner.classList.contains("synergy-banner-hidden")) {
-        banner.classList.add("synergy-banner-hidden");
+      if (banner && !banner.classList.contains("synergy-hidden-block")) {
+        banner.classList.add("synergy-hidden-block");
       }
       return;
     }
@@ -3595,10 +3625,10 @@ function updatePresenceCountsFromState(stateObj) {
       });
     }
 
-    banner.classList.remove("synergy-banner-hidden");
+    banner.classList.remove("synergy-hidden-block");
 
     const tableNames = standings.map((s) => s.name);
-    const tourName = escapeHtml((meta && meta.title) || "Toj Turniri");
+    const tourName = escapeHtml(cleanTitleText((meta && meta.title) || "Toj Turniri"));
     const tcVal = escapeHtml(
       formatTcLabel((meta && meta.timeControl) || latestCrown.timeControl || getActiveTimeControl())
     );
@@ -3782,7 +3812,7 @@ function updatePresenceCountsFromState(stateObj) {
 
   function bindAdminControls() {
     const now = Date.now();
-    if (now - lastAdminBindAt < 250) return;
+    if (now - lastAdminBindAt < 300) return;
     lastAdminBindAt = now;
 
     lockNumberCountRow();
@@ -3818,7 +3848,7 @@ function updatePresenceCountsFromState(stateObj) {
     }
 
     const cbs = Array.from(document.querySelectorAll('input[type="checkbox"]')).filter(
-      (c) => c.id !== "adminCrownCheckbox"
+      (c) => c.id !== "adminCrownCheckbox" && !c.closest(`#${SETTINGS_SECTION_ID}`)
     );
     if (cbs.length > 0) {
       const box = findPlayersBox(cbs);
@@ -4087,7 +4117,7 @@ function updatePresenceCountsFromState(stateObj) {
     selectedSquare = null;
     legalTargets = [];
     setActiveGameForPlayers(whiteNick, blackNick, game);
-    lastPlaySig = "";
+    lastGameHtml = "";
     scheduleRunAll(true);
   }
 
@@ -4109,7 +4139,7 @@ function updatePresenceCountsFromState(stateObj) {
     selectedSquare = null;
     legalTargets = [];
     setActiveGameForPlayers(game.white, game.black, game);
-    lastPlaySig = "";
+    lastGameHtml = "";
     scheduleRunAll(true);
   }
 
@@ -4176,7 +4206,7 @@ function updatePresenceCountsFromState(stateObj) {
     }
 
     setActiveGameForPlayers(game.white, game.black, game);
-    lastPlaySig = "";
+    lastGameHtml = "";
     scheduleRunAll(true);
     return true;
   }
@@ -4196,7 +4226,7 @@ function updatePresenceCountsFromState(stateObj) {
     });
     hub.invites = hub.invites.slice(0, 30);
     writeHubState(hub);
-    lastPlaySig = "";
+    lastOnlineHtml = "";
     scheduleRunAll(true);
   }
 
@@ -4210,7 +4240,7 @@ function updatePresenceCountsFromState(stateObj) {
     writeHubState(hub);
     if (accept) startMatch(inv.from, inv.to, inv.tc);
     else {
-      lastPlaySig = "";
+      lastOnlineHtml = "";
       scheduleRunAll(true);
     }
   }
@@ -4231,7 +4261,7 @@ function updatePresenceCountsFromState(stateObj) {
     hub.queue = [...others, { nick: me.nick, tc: selectedTc, at: Date.now() }];
     writeHubState(hub);
     searchStatus = "searching";
-    lastPlaySig = "";
+    lastPlaySkeletonSig = "";
     scheduleRunAll(true);
 
     if (searchTimer) clearTimeout(searchTimer);
@@ -4243,7 +4273,7 @@ function updatePresenceCountsFromState(stateObj) {
         return;
       }
       searchStatus = "not_found";
-      lastPlaySig = "";
+      lastPlaySkeletonSig = "";
       scheduleRunAll(true);
     }, 1400);
   }
@@ -4275,10 +4305,10 @@ function updatePresenceCountsFromState(stateObj) {
     const els = Array.from(document.querySelectorAll("li, tr, a, button, div, span")).filter(
       (el) =>
         !el.closest(
-          `#${BANNER_ID}, #${PLAY_SECTION_ID}, #${SETTINGS_SECTION_ID}, #${INVITE_TOAST_ID}, #${PROFILE_INVITE_ID}, #${PROFILE_QUICKBAR_ID}`
+          `#${BANNER_ID}, #${PLAY_SECTION_ID}, #${SETTINGS_SECTION_ID}, #${INVITE_TOAST_ID}, #${PROFILE_INVITE_ID}, #${SIDEBAR_QUICKBAR_ID}`
         )
     );
-    for (let i = 0; i < els.length && i < 600; i++) {
+    for (let i = 0; i < els.length && i < 500; i++) {
       const el = els[i];
       if (el.children.length > 5) continue;
       const txt = (el.textContent || "").trim();
@@ -4428,28 +4458,6 @@ function updatePresenceCountsFromState(stateObj) {
     }
   }
 
-  function renderProfileQuickBar() {
-    if (document.getElementById(PROFILE_QUICKBAR_ID)) return;
-    const els = Array.from(document.querySelectorAll("div, span, a, h1, h2, h3, h4")).filter(
-      (el) => !el.closest(`#${PLAY_SECTION_ID}, #${SETTINGS_SECTION_ID}, #${INVITE_TOAST_ID}`)
-    );
-    const nickEl = els.find(
-      (el) => el.children.length === 0 && /synergy_o7/i.test((el.textContent || "").trim())
-    );
-    const card = nickEl ? nickEl.closest("div, section, aside, header") : null;
-    if (!card || card === document.body) return;
-
-    const bar = document.createElement("div");
-    bar.id = PROFILE_QUICKBAR_ID;
-    bar.innerHTML = `
-      <button type="button" class="sp-qbar-btn" title="O‘yinchilar" data-quick-action="players">👥</button>
-      <button type="button" class="sp-qbar-btn" title="Takliflar" data-quick-action="invites">✉️</button>
-      <button type="button" class="sp-qbar-btn" title="Bildirishnomalar" data-quick-action="alerts">🔔</button>
-      <button type="button" class="sp-qbar-btn" title="Sozlamalar" data-quick-action="settings">⚙️</button>
-    `;
-    card.appendChild(bar);
-  }
-
   function renderInviteToasts() {
     const me = getSelfPlayer();
     const hub = readHubState();
@@ -4485,36 +4493,52 @@ function updatePresenceCountsFromState(stateObj) {
       .join("");
   }
 
-  function ensureMenuSettingsLink() {
-    const navs = Array.from(document.querySelectorAll("nav, aside, .sidebar, .side-nav, .menu"));
-    for (const nav of navs) {
-      if (nav.querySelector("[data-open-settings-menu='1']")) continue;
-      const items = nav.querySelectorAll("a, button, li");
-      if (items.length < 2) continue;
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.setAttribute("data-open-settings-menu", "1");
-      btn.style.cssText =
-        "display:flex;align-items:center;gap:10px;width:100%;padding:9px 12px;margin-top:6px;border-radius:8px;border:1px solid rgba(251,191,36,0.3);background:rgba(251,191,36,0.08);color:#fde68a;font-size:13px;font-weight:700;cursor:pointer;";
-      btn.innerHTML = `<span>⚙️</span><span>Sozlamalar</span>`;
-      nav.appendChild(btn);
-      break;
+  function ensureSidebarQuickBarAboveOnline() {
+    if (document.getElementById(SIDEBAR_QUICKBAR_ID)) return;
+    const candidates = Array.from(document.querySelectorAll("div, span, p, small, footer, aside")).filter(
+      (el) => !el.closest(`#${PLAY_SECTION_ID}, #${SETTINGS_SECTION_ID}, #${INVITE_TOAST_ID}, #${SIDEBAR_QUICKBAR_ID}`)
+    );
+    const onlineStatEl = candidates.find(
+      (el) => el.children.length <= 2 && /onlinelar\s*:/i.test((el.textContent || "").trim())
+    );
+    if (!onlineStatEl) return;
+
+    const targetRow =
+      onlineStatEl.closest("aside, nav, .sidebar, .side-nav") &&
+      onlineStatEl.parentElement &&
+      onlineStatEl.parentElement !== document.body
+        ? onlineStatEl.parentElement
+        : onlineStatEl;
+
+    const bar = document.createElement("div");
+    bar.id = SIDEBAR_QUICKBAR_ID;
+    bar.innerHTML = `
+      <button type="button" class="sp-sbq-btn" title="Onlayn o‘yinchilar" data-sbq-action="players">👥</button>
+      <button type="button" class="sp-sbq-btn" title="Takliflar" data-sbq-action="invites">✉️</button>
+      <button type="button" class="sp-sbq-btn" title="Bildirishnomalar" data-sbq-action="alerts">🔔</button>
+      <button type="button" class="sp-sbq-btn" title="Sozlamalar" data-sbq-action="settings">⚙️</button>
+    `;
+
+    if (targetRow.parentElement) {
+      targetRow.parentElement.insertBefore(bar, targetRow);
     }
   }
 
-  function renderSettingsSection() {
+  function renderSettingsSection(onHome) {
     const mount = getMountTarget();
-    if (!mount) return;
     let sec = document.getElementById(SETTINGS_SECTION_ID);
-    if (!settingsOpen) {
-      if (sec) sec.remove();
+    if (!settingsOpen || !onHome || !mount) {
+      if (sec) sec.classList.add("synergy-hidden-block");
       return;
     }
     if (!sec) {
       sec = document.createElement("section");
       sec.id = SETTINGS_SECTION_ID;
       mount.appendChild(sec);
+    } else if (sec.parentElement !== mount) {
+      mount.appendChild(sec);
     }
+    sec.classList.remove("synergy-hidden-block");
 
     const st = getSettings();
     let subPanelHtml = "";
@@ -4522,11 +4546,11 @@ function updatePresenceCountsFromState(stateObj) {
       subPanelHtml = `
         <div class="sp-s-subpanel">
           <div style="font-weight:700; color:#fbbf24; margin-bottom:8px;">⚙️ Umumiy sozlamalar</div>
-          <label style="display:flex; align-items:center; gap:8px; margin-bottom:6px; cursor:pointer;">
+          <label class="sp-s-check-row">
             <input type="checkbox" data-toggle-setting="showHints" ${st.showHints ? "checked" : ""}>
             <span>Doskada mumkin bo‘lgan yurish nuqtalarini ko‘rsatish</span>
           </label>
-          <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+          <label class="sp-s-check-row">
             <input type="checkbox" data-toggle-setting="showCoords" ${st.showCoords ? "checked" : ""}>
             <span>Taxta chetida raqamlarni (1–8) ko‘rsatish</span>
           </label>
@@ -4588,16 +4612,133 @@ function updatePresenceCountsFromState(stateObj) {
     `;
   }
 
-  function renderPlaySection() {
-    const mount = getMountTarget();
-    if (!mount) return;
+  function buildGameBoardHtml(activeGame, st) {
+    if (!activeGame || !Array.isArray(activeGame.board)) return "";
+    const turnIsWhite = activeGame.turn === "w";
+    const kingPos = findKing(activeGame.board, turnIsWhite);
+    const inCheck =
+      activeGame.status === "active" && kingPos
+        ? isSquareAttacked(activeGame.board, kingPos[0], kingPos[1], !turnIsWhite)
+        : false;
 
+    const squares = [];
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const piece = activeGame.board[r][c];
+        const isLight = (r + c) % 2 === 0;
+        const isSel = selectedSquare && selectedSquare[0] === r && selectedSquare[1] === c;
+        const isLegal = st.showHints && legalTargets.some(([lr, lc]) => lr === r && lc === c);
+        const isKingInCheck = inCheck && kingPos && kingPos[0] === r && kingPos[1] === c;
+        const isLastMove =
+          activeGame.lastMove &&
+          ((activeGame.lastMove.r1 === r && activeGame.lastMove.c1 === c) ||
+            (activeGame.lastMove.r2 === r && activeGame.lastMove.c2 === c));
+
+        squares.push(`
+          <button
+            type="button"
+            class="sp-sq ${isLight ? "light" : "dark"} ${isSel ? "selected" : ""} ${isLegal ? "legal-dot" : ""} ${isKingInCheck ? "in-check" : ""} ${isLastMove ? "last-move" : ""}"
+            data-sq-r="${r}"
+            data-sq-c="${c}"
+            aria-label="${coordsToAlg(r, c)}"
+          >
+            ${createPieceSvg(piece)}
+            ${st.showCoords && c === 0 ? `<span class="sp-coord">${8 - r}</span>` : ""}
+          </button>
+        `);
+      }
+    }
+
+    const movesListHtml = (activeGame.moves || []).length
+      ? activeGame.moves.map((m, idx) => `<div>${idx + 1}. ${escapeHtml(m)}</div>`).join("")
+      : `<div style="opacity:.65;">Hali yurish qilinmadi. Donani bosing — mumkin bo‘lgan kataklar ko‘rsatiladi.</div>`;
+
+    const rdbzBoxHtml = activeGame.rdbzSummary
+      ? `
+        <div style="margin-top:10px; padding:10px; border-radius:8px; background:rgba(34,197,94,0.14); border:1px solid rgba(34,197,94,0.45); font-size:12px;">
+          <div><strong>${escapeHtml(activeGame.resultText)}</strong></div>
+          <div style="margin-top:4px;">
+            ${escapeHtml(activeGame.rdbzSummary.winner)}: RD ${activeGame.rdbzSummary.winnerRd}
+            (${activeGame.rdbzSummary.winnerRdDelta >= 0 ? "+" : ""}${activeGame.rdbzSummary.winnerRdDelta}) ·
+            BZ ${activeGame.rdbzSummary.winnerBz} (+${activeGame.rdbzSummary.winnerBzDelta})
+          </div>
+          <div>
+            ${escapeHtml(activeGame.rdbzSummary.loser)}: RD ${activeGame.rdbzSummary.loserRd}
+            (${activeGame.rdbzSummary.loserRdDelta >= 0 ? "+" : ""}${activeGame.rdbzSummary.loserRdDelta}) ·
+            BZ ${activeGame.rdbzSummary.loserBz} (+${activeGame.rdbzSummary.loserBzDelta})
+          </div>
+        </div>
+      `
+      : "";
+
+    return `
+      <div class="sp-board-wrap">
+        <div>
+          <div class="sp-clocks-bar">
+            <div class="sp-clock-pill ${activeGame.status === "active" && activeGame.turn === "b" ? "active-turn" : ""}">
+              <span>♚ ${escapeHtml(activeGame.black)}</span>
+              <span class="sp-clock-num" id="spClockBlack">${formatClockMs(activeGame.blackMs)}</span>
+            </div>
+            <div class="sp-clock-pill ${activeGame.status === "active" && activeGame.turn === "w" ? "active-turn" : ""}">
+              <span>♔ ${escapeHtml(activeGame.white)}</span>
+              <span class="sp-clock-num" id="spClockWhite">${formatClockMs(activeGame.whiteMs)}</span>
+            </div>
+          </div>
+          <div class="sp-board-frame">
+            <div class="sp-board">${squares.join("")}</div>
+          </div>
+        </div>
+
+        <div class="sp-game-side">
+          <div style="font-size:14px; font-weight:800; color:#fbbf24;">
+            ♟ ${escapeHtml(activeGame.white)} (Oq) vs ${escapeHtml(activeGame.black)} (Qora)
+          </div>
+          <div style="font-size:12px; color:#fde68a; margin-top:4px;">
+            Vaqt nazorati: <strong>${escapeHtml(activeGame.tc)}</strong> ·
+            Navbat: <strong>${activeGame.status === "finished" ? "Tugagan" : activeGame.turn === "w" ? "Oq" : "Qora"}</strong>
+            ${inCheck ? ` · <span style="color:#fca5a5; font-weight:800;">SHOH!</span>` : ""}
+          </div>
+          <div class="sp-moves">${movesListHtml}</div>
+          ${
+            activeGame.status === "active"
+              ? `
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <button type="button" class="sp-secondary-btn" data-game-draw="1">🤝 Durang</button>
+                  <button type="button" class="sp-secondary-btn" data-game-resign="1">🏳 Taslim bo‘lish</button>
+                </div>
+              `
+              : `
+                ${rdbzBoxHtml}
+                <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
+                  <button type="button" class="sp-primary-btn" data-game-rematch="1">↻ Qayta o‘ynash</button>
+                  <button type="button" class="sp-secondary-btn" data-game-close="1">Yopish</button>
+                </div>
+              `
+          }
+        </div>
+      </div>
+    `;
+  }
+
+  function renderPlaySection(onHome) {
+    const mount = getMountTarget();
     let section = document.getElementById(PLAY_SECTION_ID);
+
+    if (!onHome || !mount) {
+      if (section && !section.classList.contains("synergy-hidden-block")) {
+        section.classList.add("synergy-hidden-block");
+      }
+      return;
+    }
+
     if (!section) {
       section = document.createElement("section");
       section.id = PLAY_SECTION_ID;
       mount.appendChild(section);
+    } else if (section.parentElement !== mount) {
+      mount.appendChild(section);
     }
+    section.classList.remove("synergy-hidden-block");
 
     const me = getSelfPlayer();
     const st = getSettings();
@@ -4606,52 +4747,61 @@ function updatePresenceCountsFromState(stateObj) {
     const hub = readHubState();
     const myRdbz = getPlayerRDBZ(me.nick, selectedTc);
 
-    const sig = JSON.stringify({
+    const skeletonSig = JSON.stringify({
       selectedTc,
       searchStatus,
-      me,
-      myRdbz,
-      onlineCount: onlinePlayers.map((x) => x.nick),
-      activeGame: activeGame
-        ? {
-            id: activeGame.id,
-            turn: activeGame.turn,
-            movesLen: (activeGame.moves || []).length,
-            status: activeGame.status,
-            resultText: activeGame.resultText
-          }
-        : null,
-      invitesCount: hub.invites.length,
-      selectedSquare,
-      legalTargets,
-      showHints: st.showHints,
-      showCoords: st.showCoords
+      nick: me.nick,
+      rd: myRdbz.rd,
+      bz: myRdbz.bz
     });
 
-    if (sig === lastPlaySig && section.innerHTML.trim()) {
-      attachInviteTogglesToOnlinePlayers(onlinePlayers);
-      return;
-    }
-    lastPlaySig = sig;
+    if (skeletonSig !== lastPlaySkeletonSig || !section.querySelector(".sp-header")) {
+      lastPlaySkeletonSig = skeletonSig;
 
-    const tcButtonsHtml = TIME_CONTROLS.map(
-      (t) => `
-        <button type="button" class="sp-tc-btn ${t.code === selectedTc ? "active" : ""}" data-select-tc="${t.code}">
-          <span class="sp-tc-main">${t.label}</span>
-          <span class="sp-tc-sub">${t.sub}</span>
-        </button>
-      `
-    ).join("");
+      const tcButtonsHtml = TIME_CONTROLS.map(
+        (t) => `
+          <button type="button" class="sp-tc-btn ${t.code === selectedTc ? "active" : ""}" data-select-tc="${t.code}">
+            <span class="sp-tc-main">${t.label}</span>
+            <span class="sp-tc-sub">${t.sub}</span>
+          </button>
+        `
+      ).join("");
 
-    let searchBannerHtml = "";
-    if (searchStatus === "searching") {
-      searchBannerHtml = `<div class="sp-secondary-btn">⏳ ${escapeHtml(selectedTc)} bo‘yicha munosib raqib qidirilmoqda...</div>`;
-    } else if (searchStatus === "not_found") {
-      searchBannerHtml = `
-        <div class="sp-not-found">
-          Hozircha sizga munosib raqib topilmadi — O‘yinchilar qidiruvi muvaffaqiyatsiz yakunlandi.
-          <button type="button" class="sp-secondary-btn" style="margin-left:10px;" data-retry-search="1">Qayta qidirish</button>
+      let searchBannerHtml = "";
+      if (searchStatus === "searching") {
+        searchBannerHtml = `<div class="sp-secondary-btn">⏳ ${escapeHtml(selectedTc)} bo‘yicha munosib raqib qidirilmoqda...</div>`;
+      } else if (searchStatus === "not_found") {
+        searchBannerHtml = `
+          <div class="sp-not-found">
+            Hozircha sizga munosib raqib topilmadi — O‘yinchilar qidiruvi muvaffaqiyatsiz yakunlandi.
+            <button type="button" class="sp-secondary-btn" style="margin-left:10px;" data-retry-search="1">Qayta qidirish</button>
+          </div>
+        `;
+      }
+
+      section.innerHTML = `
+        <div class="sp-header">
+          <div>
+            <h2 class="sp-title">♟ O‘ynash — RD va BZ Reyting O‘yinlari</h2>
+            <div class="sp-subtitle">
+              O‘yinchi: <strong>${escapeHtml(me.nick)}</strong> · ${escapeHtml(selectedTc)} ·
+              <strong>RD: ${myRdbz.rd}</strong> · <strong>BZ: ${myRdbz.bz}</strong>
+            </div>
+          </div>
+          <div class="sp-subtitle">Hisob RD va BZ bo‘yicha yuritiladi</div>
         </div>
+
+        <div class="sp-tc-grid">${tcButtonsHtml}</div>
+
+        <div class="sp-action-row">
+          <button type="button" class="sp-primary-btn" data-start-search="1">
+            🔍 Raqib qidirish (${escapeHtml(selectedTc)})
+          </button>
+        </div>
+
+        <div id="spSearchBannerSlot">${searchBannerHtml}</div>
+        <div id="spOnlineSlot"></div>
+        <div id="spGameSlot"></div>
       `;
     }
 
@@ -4679,166 +4829,48 @@ function updatePresenceCountsFromState(stateObj) {
           .join(", ")}</div>`
       : "";
 
-    let gameHtml = "";
-    if (activeGame && Array.isArray(activeGame.board)) {
-      const turnIsWhite = activeGame.turn === "w";
-      const kingPos = findKing(activeGame.board, turnIsWhite);
-      const inCheck =
-        activeGame.status === "active" && kingPos
-          ? isSquareAttacked(activeGame.board, kingPos[0], kingPos[1], !turnIsWhite)
-          : false;
-
-      const squares = [];
-      for (let r = 0; r < 8; r++) {
-        for (let c = 0; c < 8; c++) {
-          const piece = activeGame.board[r][c];
-          const isLight = (r + c) % 2 === 0;
-          const isSel = selectedSquare && selectedSquare[0] === r && selectedSquare[1] === c;
-          const isLegal = st.showHints && legalTargets.some(([lr, lc]) => lr === r && lc === c);
-          const isKingInCheck = inCheck && kingPos && kingPos[0] === r && kingPos[1] === c;
-          const isLastMove =
-            activeGame.lastMove &&
-            ((activeGame.lastMove.r1 === r && activeGame.lastMove.c1 === c) ||
-              (activeGame.lastMove.r2 === r && activeGame.lastMove.c2 === c));
-
-          squares.push(`
-            <button
-              type="button"
-              class="sp-sq ${isLight ? "light" : "dark"} ${isSel ? "selected" : ""} ${isLegal ? "legal-dot" : ""} ${isKingInCheck ? "in-check" : ""} ${isLastMove ? "last-move" : ""}"
-              data-sq-r="${r}"
-              data-sq-c="${c}"
-              aria-label="${coordsToAlg(r, c)}"
-            >
-              ${createPieceSvg(piece)}
-              ${st.showCoords && c === 0 ? `<span class="sp-coord">${8 - r}</span>` : ""}
-            </button>
-          `);
-        }
-      }
-
-      const movesListHtml = (activeGame.moves || []).length
-        ? activeGame.moves.map((m, idx) => `<div>${idx + 1}. ${escapeHtml(m)}</div>`).join("")
-        : `<div style="opacity:.65;">Hali yurish qilinmadi. Donani bosing — mumkin bo‘lgan kataklar ko‘rsatiladi.</div>`;
-
-      const rdbzBoxHtml = activeGame.rdbzSummary
-        ? `
-          <div style="margin-top:10px; padding:10px; border-radius:8px; background:rgba(34,197,94,0.14); border:1px solid rgba(34,197,94,0.45); font-size:12px;">
-            <div><strong>${escapeHtml(activeGame.resultText)}</strong></div>
-            <div style="margin-top:4px;">
-              ${escapeHtml(activeGame.rdbzSummary.winner)}: RD ${activeGame.rdbzSummary.winnerRd}
-              (${activeGame.rdbzSummary.winnerRdDelta >= 0 ? "+" : ""}${activeGame.rdbzSummary.winnerRdDelta}) ·
-              BZ ${activeGame.rdbzSummary.winnerBz} (+${activeGame.rdbzSummary.winnerBzDelta})
-            </div>
-            <div>
-              ${escapeHtml(activeGame.rdbzSummary.loser)}: RD ${activeGame.rdbzSummary.loserRd}
-              (${activeGame.rdbzSummary.loserRdDelta >= 0 ? "+" : ""}${activeGame.rdbzSummary.loserRdDelta}) ·
-              BZ ${activeGame.rdbzSummary.loserBz} (+${activeGame.rdbzSummary.loserBzDelta})
-            </div>
-          </div>
-        `
-        : "";
-
-      gameHtml = `
-        <div class="sp-board-wrap">
-          <div>
-            <div class="sp-clocks-bar">
-              <div class="sp-clock-pill ${activeGame.status === "active" && activeGame.turn === "b" ? "active-turn" : ""}">
-                <span>♚ ${escapeHtml(activeGame.black)}</span>
-                <span class="sp-clock-num" id="spClockBlack">${formatClockMs(activeGame.blackMs)}</span>
-              </div>
-              <div class="sp-clock-pill ${activeGame.status === "active" && activeGame.turn === "w" ? "active-turn" : ""}">
-                <span>♔ ${escapeHtml(activeGame.white)}</span>
-                <span class="sp-clock-num" id="spClockWhite">${formatClockMs(activeGame.whiteMs)}</span>
-              </div>
-            </div>
-            <div class="sp-board-frame">
-              <div class="sp-board">${squares.join("")}</div>
-            </div>
-          </div>
-
-          <div class="sp-game-side">
-            <div style="font-size:14px; font-weight:800; color:#fbbf24;">
-              ♟ ${escapeHtml(activeGame.white)} (Oq) vs ${escapeHtml(activeGame.black)} (Qora)
-            </div>
-            <div style="font-size:12px; color:#fde68a; margin-top:4px;">
-              Vaqt nazorati: <strong>${escapeHtml(activeGame.tc)}</strong> ·
-              Navbat: <strong>${activeGame.status === "finished" ? "Tugagan" : activeGame.turn === "w" ? "Oq" : "Qora"}</strong>
-              ${inCheck ? ` · <span style="color:#fca5a5; font-weight:800;">SHOH!</span>` : ""}
-            </div>
-            <div class="sp-moves">${movesListHtml}</div>
-            ${
-              activeGame.status === "active"
-                ? `
-                  <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                    <button type="button" class="sp-secondary-btn" data-game-draw="1">🤝 Durang</button>
-                    <button type="button" class="sp-secondary-btn" data-game-resign="1">🏳 Taslim bo‘lish</button>
-                  </div>
-                `
-                : `
-                  ${rdbzBoxHtml}
-                  <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
-                    <button type="button" class="sp-primary-btn" data-game-rematch="1">↻ Qayta o‘ynash</button>
-                    <button type="button" class="sp-secondary-btn" data-game-close="1">Yopish</button>
-                  </div>
-                `
-            }
-          </div>
-        </div>
-      `;
-    }
-
-    section.innerHTML = `
-      <div class="sp-header">
-        <div>
-          <h2 class="sp-title">♟ O‘ynash — RD va BZ Reyting O‘yinlari</h2>
-          <div class="sp-subtitle">
-            O‘yinchi: <strong>${escapeHtml(me.nick)}</strong> · ${escapeHtml(selectedTc)} ·
-            <strong>RD: ${myRdbz.rd}</strong> · <strong>BZ: ${myRdbz.bz}</strong>
-          </div>
-        </div>
-        <div class="sp-subtitle">Hisob RD va BZ bo‘yicha yuritiladi</div>
-      </div>
-
-      <div class="sp-tc-grid">${tcButtonsHtml}</div>
-
-      <div class="sp-action-row">
-        <button type="button" class="sp-primary-btn" data-start-search="1">
-          🔍 Raqib qidirish (${escapeHtml(selectedTc)})
-        </button>
-      </div>
-
-      ${searchBannerHtml}
-
+    const onlineFullHtml = `
       <div class="sp-online-panel">
         <div class="sp-online-title">🟢 Onlayn o‘yinchilar — Matchga taklif etish</div>
         <div class="sp-online-list">${onlineChipsHtml}</div>
         ${sentHtml}
       </div>
-
-      ${gameHtml}
     `;
+
+    const onlineSlot = document.getElementById("spOnlineSlot");
+    if (onlineSlot && onlineFullHtml !== lastOnlineHtml) {
+      lastOnlineHtml = onlineFullHtml;
+      onlineSlot.innerHTML = onlineFullHtml;
+    }
+
+    const gameHtml = buildGameBoardHtml(activeGame, st);
+    const gameSlot = document.getElementById("spGameSlot");
+    if (gameSlot && gameHtml !== lastGameHtml) {
+      lastGameHtml = gameHtml;
+      gameSlot.innerHTML = gameHtml;
+    }
 
     attachInviteTogglesToOnlinePlayers(onlinePlayers);
   }
 
   function bindGlobalClicks() {
-    if (document.body.dataset.synergyAllClicksBound === "1") return;
-    document.body.dataset.synergyAllClicksBound = "1";
+    if (document.body.dataset.synergyAllClicksBound === "3") return;
+    document.body.dataset.synergyAllClicksBound = "3";
 
     document.addEventListener("click", (e) => {
-      if (e.target.closest("[data-open-settings-menu='1']") || e.target.closest("[data-quick-action='settings']")) {
+      if (e.target.closest("[data-sbq-action='settings']")) {
         settingsOpen = !settingsOpen;
         scheduleRunAll(true);
         return;
       }
 
-      if (e.target.closest("[data-quick-action='players']")) {
+      if (e.target.closest("[data-sbq-action='players']")) {
         const panel = document.querySelector(".sp-online-panel");
         if (panel) panel.scrollIntoView({ behavior: "smooth", block: "center" });
         return;
       }
 
-      if (e.target.closest("[data-quick-action='invites']") || e.target.closest("[data-quick-action='alerts']")) {
+      if (e.target.closest("[data-sbq-action='invites']") || e.target.closest("[data-sbq-action='alerts']")) {
         renderInviteToasts();
         return;
       }
@@ -4877,7 +4909,7 @@ function updatePresenceCountsFromState(stateObj) {
       if (tcBtn) {
         selectedTc = tcBtn.getAttribute("data-select-tc") || "10+0";
         searchStatus = "idle";
-        lastPlaySig = "";
+        lastPlaySkeletonSig = "";
         scheduleRunAll(true);
         return;
       }
@@ -4941,7 +4973,7 @@ function updatePresenceCountsFromState(stateObj) {
           if (sr === r && sc === c) {
             selectedSquare = null;
             legalTargets = [];
-            lastPlaySig = "";
+            lastGameHtml = "";
             scheduleRunAll(true);
             return;
           }
@@ -4951,7 +4983,7 @@ function updatePresenceCountsFromState(stateObj) {
         if (piece && isWhitePiece(piece) === turnIsWhite) {
           selectedSquare = [r, c];
           legalTargets = getLegalMovesForSquare(game.board, r, c, turnIsWhite, castling);
-          lastPlaySig = "";
+          lastGameHtml = "";
           scheduleRunAll(true);
         }
         return;
@@ -4980,7 +5012,7 @@ function updatePresenceCountsFromState(stateObj) {
         if (game) setActiveGameForPlayers(game.white, game.black, null);
         selectedSquare = null;
         legalTargets = [];
-        lastPlaySig = "";
+        lastGameHtml = "";
         scheduleRunAll(true);
       }
     });
@@ -4992,9 +5024,9 @@ function updatePresenceCountsFromState(stateObj) {
     try {
       injectStyles();
       bindAdminControls();
-      ensureMenuSettingsLink();
-      renderProfileQuickBar();
+      ensureSidebarQuickBarAboveOnline();
 
+      const onHome = isOnHomeScreen();
       const standings = getStandingsSnapshot();
       const first = getFirstPlacePlayer();
       const pending = readPendingChamp();
@@ -5015,10 +5047,10 @@ function updatePresenceCountsFromState(stateObj) {
       }
 
       lockTableBadges(crown, champOwner, hist);
-      lockHomeBanner(standings, crown);
+      lockHomeBanner(standings, crown, onHome);
       lockProfileHistory(hist);
-      renderPlaySection();
-      renderSettingsSection();
+      renderPlaySection(onHome);
+      renderSettingsSection(onHome);
       renderInviteToasts();
       renderProfileInvitePanel();
     } catch (_) {
@@ -5051,7 +5083,7 @@ function updatePresenceCountsFromState(stateObj) {
         rafScheduled = false;
         runAll();
       });
-    }, 120);
+    }, 180);
   }
 
   function attachObserver() {
@@ -5061,7 +5093,9 @@ function updatePresenceCountsFromState(stateObj) {
       const meaningful = mutations.some((m) => {
         const t = m.target;
         if (!t || !t.closest) return true;
-        return !t.closest(`#${PLAY_SECTION_ID}, #${SETTINGS_SECTION_ID}, #${INVITE_TOAST_ID}, #${BANNER_ID}`);
+        return !t.closest(
+          `#${PLAY_SECTION_ID}, #${SETTINGS_SECTION_ID}, #${INVITE_TOAST_ID}, #${BANNER_ID}, #${SIDEBAR_QUICKBAR_ID}, #synergyProfileChampHistory`
+        );
       });
       if (meaningful) scheduleRunAll(false);
     });
@@ -5077,18 +5111,21 @@ function updatePresenceCountsFromState(stateObj) {
   attachObserver();
 
   if (!clockInterval) clockInterval = setInterval(tickActiveClock, 1000);
-  if (!cloudSyncTimer) cloudSyncTimer = setInterval(pullFromCloudOnce, 3500);
+  if (!cloudSyncTimer) cloudSyncTimer = setInterval(pullFromCloudOnce, 4000);
 
   window.addEventListener("hashchange", () => {
     lastBannerHtml = "";
     lastProfileHtml = "";
-    lastPlaySig = "";
+    lastPlaySkeletonSig = "";
+    lastOnlineHtml = "";
+    lastGameHtml = "";
     scheduleRunAll(true);
   });
 
   window.addEventListener("storage", () => {
     lastBannerHtml = "";
-    lastPlaySig = "";
+    lastOnlineHtml = "";
+    lastGameHtml = "";
     scheduleRunAll(true);
   });
 })();
