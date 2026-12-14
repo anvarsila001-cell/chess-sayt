@@ -5109,10 +5109,24 @@ function updatePresenceCountsFromState(stateObj) {
         navBtn.classList.add("synergy-play-nav-btn");
       }
     }
-    navBtn.classList.remove("synergy-hidden-block");
+        navBtn.classList.remove("synergy-hidden-block");
     navBtn.classList.toggle("active", playTabOpen);
-    navBtn.textContent = "♟ O‘ynash";
-
+    // Bosh sahifa bilan bir xil uslub - to'g'ridan-to'g'ri yozamiz, CSS yengmasligi uchun
+    navBtn.innerHTML = `<span style="color:#fbbf24;">♟</span><span>O‘ynash</span>`;
+    navBtn.style.setProperty("color", "#fbbf24", "important");
+    navBtn.style.setProperty("background", "transparent", "important");
+    navBtn.style.setProperty("border", "none", "important");
+    navBtn.style.setProperty("box-shadow", "none", "important");
+    navBtn.style.setProperty("display", "flex", "important");
+    navBtn.style.setProperty("align-items", "center", "important");
+    navBtn.style.setProperty("gap", "12px", "important");
+    navBtn.style.setProperty("width", "100%", "important");
+    navBtn.style.setProperty("padding", "14px 16px", "important");
+    navBtn.style.setProperty("font-size", "14px", "important");
+    navBtn.style.setProperty("font-weight", "700", "important");
+    navBtn.style.setProperty("letter-spacing", "0.12em", "important");
+    navBtn.style.setProperty("text-transform", "uppercase", "important");
+    navBtn.style.setProperty("opacity", "1", "important");
     if (homeBtn && homeBtn.parentElement && standingsBtn && standingsBtn.parentElement === homeBtn.parentElement) {
       if (homeBtn.nextElementSibling !== navBtn) {
         homeBtn.insertAdjacentElement("afterend", navBtn);
@@ -5549,19 +5563,25 @@ function updatePresenceCountsFromState(stateObj) {
     }
   }
 
+    let runAllTimeout = null;
   function scheduleRunAll() {
-    if (rafScheduled) return;
-    rafScheduled = true;
-    window.requestAnimationFrame(() => {
-      rafScheduled = false;
+    if (runAllTimeout) return;
+    runAllTimeout = setTimeout(() => {
+      runAllTimeout = null;
       runAll();
-    });
+    }, 300);
   }
 
   function attachObserver() {
     if (globalObserver || !document.body) return;
-    globalObserver = new MutationObserver((mutations) => {
+       globalObserver = new MutationObserver((mutations) => {
       if (isSyncingDom) return;
+      // O'zimiz yozgan joylarni umuman eshitma
+      const isOurChange = mutations.some((m) => {
+        const t = m.target;
+        return t && t.closest && t.closest(`#${BANNER_ID}, #${PLAY_SECTION_ID}, #${DRAWER_SECTION_ID}`);
+      });
+      if (isOurChange) return;
       const meaningful = mutations.some((m) => {
         if (m.type === "attributes") return false;
         const t = m.target;
