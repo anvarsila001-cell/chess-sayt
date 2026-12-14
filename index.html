@@ -2031,15 +2031,13 @@ function updatePresenceCountsFromState(stateObj) {
   const READ_CHAT_KEY = "synergyReadChatIds_v1";
 
   const SUPABASE_TABLE = "tournament_champion_state";
-  const STYLE_ID = "synergyAllInOneStyleV6";
+  const STYLE_ID = "synergySafeStyleV8";
   const BANNER_ID = "synergyCrownPromoBanner";
   const PLAY_SECTION_ID = "synergyPlaySection";
   const DRAWER_SECTION_ID = "synergyTopIconDrawer";
   const INVITE_TOAST_ID = "synergyInviteToastContainer";
   const PROFILE_INVITE_ID = "synergyProfileChallengeBox";
   const SIDEBAR_QUICKBAR_ID = "synergySidebarQuickBar";
-
-  const CROWN_BANNER_IMAGE_URL = "";
 
   const TIME_CONTROLS = [
     { code: "10+0", label: "Rapid 10 min", sub: "10+0" },
@@ -2084,21 +2082,16 @@ function updatePresenceCountsFromState(stateObj) {
   let selectedSquare = null;
   let legalTargets = [];
 
-  let activeIconPanel = null; // null | "players" | "messages" | "calls" | "settings"
+  let activeIconPanel = null;
   let activeSettingsTab = "all";
 
   function getVal(k) {
-    try {
-      return window.localStorage.getItem(k);
-    } catch (_) {
-      return Object.prototype.hasOwnProperty.call(mem, k) ? mem[k] : null;
-    }
+    try { return window.localStorage.getItem(k); }
+    catch (_) { return Object.prototype.hasOwnProperty.call(mem, k) ? mem[k] : null; }
   }
 
   function setVal(k, v) {
-    try {
-      window.localStorage.setItem(k, v);
-    } catch (_) {}
+    try { window.localStorage.setItem(k, v); } catch (_) {}
     mem[k] = v;
   }
 
@@ -2108,9 +2101,7 @@ function updatePresenceCountsFromState(stateObj) {
       if (!raw) return fallback;
       const p = JSON.parse(raw);
       return p ?? fallback;
-    } catch (_) {
-      return fallback;
-    }
+    } catch (_) { return fallback; }
   }
 
   function writeJson(k, val) {
@@ -2129,8 +2120,7 @@ function updatePresenceCountsFromState(stateObj) {
 
   function writeSettings(next) {
     const cur = getSettings();
-    const merged = { ...cur, ...next };
-    writeJson(SETTINGS_KEY, merged);
+    writeJson(SETTINGS_KEY, { ...cur, ...next });
     lastGameHtml = "";
     lastDrawerSig = "";
     scheduleRunAll(true);
@@ -2155,12 +2145,7 @@ function updatePresenceCountsFromState(stateObj) {
   }
 
   function slugify(s) {
-    return (
-      String(s || "")
-        .toLowerCase()
-        .replace(/[^a-z0-9_]+/g, "_")
-        .replace(/^_+|_+$/g, "") || "player"
-    );
+    return String(s || "").toLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "") || "player";
   }
 
   function normName(txt) {
@@ -2185,9 +2170,7 @@ function updatePresenceCountsFromState(stateObj) {
   }
 
   function cleanTitleText(raw) {
-    return String(raw || "")
-      .replace(/^\s*\/\s*/, "")
-      .trim();
+    return String(raw || "").replace(/^\s*\/\s*/, "").trim();
   }
 
   function cleanNickText(raw) {
@@ -2216,9 +2199,7 @@ function updatePresenceCountsFromState(stateObj) {
         el.closest(
           `#${BANNER_ID}, #${PLAY_SECTION_ID}, #${DRAWER_SECTION_ID}, #${INVITE_TOAST_ID}, #${PROFILE_INVITE_ID}, #${SIDEBAR_QUICKBAR_ID}`
         )
-      ) {
-        continue;
-      }
+      ) continue;
       const attr = el.getAttribute("data-user") || el.getAttribute("data-username");
       if (attr && cleanNickText(attr)) return cleanNickText(attr);
       const txt = (el.textContent || "").trim();
@@ -2251,8 +2232,7 @@ function updatePresenceCountsFromState(stateObj) {
 
   function getPlayerRDBZ(nick, tc) {
     const all = readJson(PLAY_RATINGS_KEY, {});
-    const key = `${slugify(nick)}__${tc || selectedTc}`;
-    const entry = all[key];
+    const entry = all[`${slugify(nick)}__${tc || selectedTc}`];
     if (entry && typeof entry === "object") {
       return {
         rd: typeof entry.rd === "number" ? entry.rd : 1200,
@@ -2267,18 +2247,15 @@ function updatePresenceCountsFromState(stateObj) {
     const wKey = `${slugify(winnerNick)}__${tc}`;
     const lKey = `${slugify(loserNick)}__${tc}`;
 
-    const wCur =
-      all[wKey] && typeof all[wKey] === "object"
-        ? { rd: Number(all[wKey].rd) || 1200, bz: Number(all[wKey].bz) || 0 }
-        : { rd: 1200, bz: 0 };
-    const lCur =
-      all[lKey] && typeof all[lKey] === "object"
-        ? { rd: Number(all[lKey].rd) || 1200, bz: Number(all[lKey].bz) || 0 }
-        : { rd: 1200, bz: 0 };
+    const wCur = all[wKey] && typeof all[wKey] === "object"
+      ? { rd: Number(all[wKey].rd) || 1200, bz: Number(all[wKey].bz) || 0 }
+      : { rd: 1200, bz: 0 };
+    const lCur = all[lKey] && typeof all[lKey] === "object"
+      ? { rd: Number(all[lKey].rd) || 1200, bz: Number(all[lKey].bz) || 0 }
+      : { rd: 1200, bz: 0 };
 
     const expW = 1 / (1 + Math.pow(10, (lCur.rd - wCur.rd) / 400));
     const k = 24;
-
     const scoreW = isDraw ? 0.5 : 1;
     const scoreL = isDraw ? 0.5 : 0;
 
@@ -2479,9 +2456,7 @@ function updatePresenceCountsFromState(stateObj) {
     const entry = all[matchId] && typeof all[matchId] === "object" ? all[matchId] : { votes: {} };
     const votes = entry.votes && typeof entry.votes === "object" ? entry.votes : {};
 
-    let p1 = 0,
-      draw = 0,
-      p2 = 0;
+    let p1 = 0, draw = 0, p2 = 0;
     Object.values(votes).forEach((v) => {
       if (v === "p1") p1 += 1;
       else if (v === "draw") draw += 1;
@@ -2556,7 +2531,7 @@ function updatePresenceCountsFromState(stateObj) {
     const sb = getSupabaseClient();
     if (!sb) return;
     const now = Date.now();
-    if (now - lastCloudPullAt < 5000) return;
+    if (now - lastCloudPullAt < 6000) return;
     lastCloudPullAt = now;
 
     sb.from(SUPABASE_TABLE)
@@ -2630,7 +2605,7 @@ function updatePresenceCountsFromState(stateObj) {
     const sb = getSupabaseClient();
     if (!sb) return;
     const now = Date.now();
-    if (now - lastCloudPushAt < 800) return;
+    if (now - lastCloudPushAt < 1000) return;
     lastCloudPushAt = now;
 
     const crown = readCrown();
@@ -2662,7 +2637,6 @@ function updatePresenceCountsFromState(stateObj) {
     if (!piece) return "";
     const isWhite = piece === piece.toUpperCase();
     const kind = piece.toLowerCase();
-
     const fill = isWhite ? "#fffbeb" : "#1c1917";
     const stroke = isWhite ? "#1c1917" : "#fbbf24";
     const accent = isWhite ? "#d97706" : "#fbbf24";
@@ -2711,60 +2685,6 @@ function updatePresenceCountsFromState(stateObj) {
     `;
   }
 
-  function getFixedBackgroundCss() {
-    const customUrl = String(CROWN_BANNER_IMAGE_URL || "").trim();
-    if (customUrl) {
-      const safe = customUrl.replace(/"/g, "%22");
-      return `
-        position: fixed !important;
-        inset: 0 !important;
-        width: 100vw !important;
-        height: 100vh !important;
-        z-index: 0 !important;
-        pointer-events: none !important;
-        transform: none !important;
-        animation: none !important;
-        transition: none !important;
-        background-image:
-          linear-gradient(155deg, rgba(14, 10, 5, 0.58), rgba(8, 6, 3, 0.82)),
-          url("${safe}") !important;
-        background-size: cover, cover !important;
-        background-position: center center, center center !important;
-        background-repeat: no-repeat, no-repeat !important;
-      `;
-    }
-
-    const richPattern = encodeURIComponent(`
-      <svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
-        <rect width="80" height="80" fill="rgba(251,191,36,0.035)"/>
-        <rect x="80" y="80" width="80" height="80" fill="rgba(251,191,36,0.035)"/>
-        <path d="M0 80 H160 M80 0 V160" stroke="rgba(251,191,36,0.06)" stroke-width="1"/>
-        <path d="M22 46 L26 28 L34 38 L40 24 L46 38 L54 28 L58 46 Z" fill="none" stroke="rgba(251,191,36,0.14)" stroke-width="1.2"/>
-        <circle cx="120" cy="120" r="22" fill="none" stroke="rgba(245,158,11,0.11)" stroke-width="1"/>
-      </svg>
-    `);
-
-    return `
-      position: fixed !important;
-      inset: 0 !important;
-      width: 100vw !important;
-      height: 100vh !important;
-      z-index: 0 !important;
-      pointer-events: none !important;
-      transform: none !important;
-      animation: none !important;
-      transition: none !important;
-      background-color: #140c05 !important;
-      background-image:
-        radial-gradient(ellipse 75% 55% at 50% 0%, rgba(251, 191, 36, 0.24), rgba(180, 83, 9, 0.10) 55%, transparent 78%),
-        linear-gradient(160deg, rgba(46, 26, 7, 0.90), rgba(20, 12, 5, 0.95) 52%, rgba(10, 7, 3, 0.98)),
-        url("data:image/svg+xml,${richPattern}") !important;
-      background-size: cover, cover, 160px 160px !important;
-      background-position: center center, center center, top left !important;
-      background-repeat: no-repeat, no-repeat, repeat !important;
-    `;
-  }
-
   function injectStyles() {
     let st = document.getElementById(STYLE_ID);
     if (!st) {
@@ -2777,13 +2697,13 @@ function updatePresenceCountsFromState(stateObj) {
     const lightUiCss = settings.lightUi
       ? `
         #${PLAY_SECTION_ID}, #${DRAWER_SECTION_ID}, #synergyProfileChampHistory {
-          background: linear-gradient(160deg, #faf6ee, #efe6d5) !important;
-          color: #1c1917 !important;
-          border-color: rgba(180, 83, 9, 0.45) !important;
+          background: linear-gradient(160deg, #faf6ee, #efe6d5);
+          color: #1c1917;
+          border-color: rgba(180, 83, 9, 0.45);
         }
         .sp-game-side, .sp-online-panel, .sp-clock-pill, .sp-tc-btn {
-          background: rgba(255, 255, 255, 0.88) !important;
-          color: #1c1917 !important;
+          background: rgba(255, 255, 255, 0.88);
+          color: #1c1917;
         }
       `
       : "";
@@ -2791,8 +2711,8 @@ function updatePresenceCountsFromState(stateObj) {
     const collapseCss = settings.sidebarCollapsed
       ? `
         aside, nav, .sidebar, .side-nav {
-          max-width: 72px !important;
-          overflow: hidden !important;
+          max-width: 72px;
+          overflow: hidden;
         }
       `
       : "";
@@ -2801,59 +2721,42 @@ function updatePresenceCountsFromState(stateObj) {
       ${lightUiCss}
       ${collapseCss}
 
-      /* Barcha bo'limlarda qo'zg'almas va bir xil orqa fon */
       body {
-        position: relative;
-        background-attachment: fixed !important;
-      }
-      body::before {
-        content: "" !important;
-        ${getFixedBackgroundCss()}
-      }
-      body > * {
-        position: relative;
-        z-index: 1;
-      }
-
-      /* Asosiy bo'lim kontentlari torayib ketmasligi uchun (Turnir jadvali, Qatnashish, O'yinchilar, Admin) */
-      main, #app, .main-content, .content, .page-content, .view-container, section, article {
-        min-width: 0 !important;
-        max-width: 100% !important;
-        box-sizing: border-box !important;
-      }
-      main > div, #app > div, .main-content > div, .content > div {
-        min-width: 0 !important;
-        max-width: 100% !important;
-        flex: 1 1 auto !important;
-        box-sizing: border-box !important;
+        background-attachment: fixed;
       }
 
       #${SIDEBAR_QUICKBAR_ID} {
-        display: grid !important;
-        grid-template-columns: repeat(4, 1fr) !important;
-        gap: 6px !important;
-        width: 100% !important;
-        min-width: 150px !important;
-        margin: 0 0 8px 0 !important;
-        padding: 0 0 8px 0 !important;
-        border-bottom: 1px solid rgba(148, 163, 184, 0.25) !important;
-        position: relative !important;
-        z-index: 40 !important;
-        opacity: 1 !important;
-        visibility: visible !important;
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        width: 100%;
+        max-width: 240px;
+        margin: 0 0 8px 0;
+        padding: 0 0 8px 0;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.25);
+        position: relative;
+        z-index: 40;
+        box-sizing: border-box;
       }
       .sp-sbq-btn {
         position: relative;
-        display: flex !important;
+        flex: 1 1 0;
+        min-width: 0;
+        height: 32px;
+        display: inline-flex;
         align-items: center;
         justify-content: center;
-        padding: 7px 4px;
+        padding: 4px 6px;
         border-radius: 7px;
         border: 1px solid rgba(251, 191, 36, 0.25);
         background: rgba(20, 14, 7, 0.9);
         color: #f5f5f4;
         font-size: 13px;
+        line-height: 1;
         cursor: pointer;
+        box-sizing: border-box;
       }
       .sp-sbq-btn:hover, .sp-sbq-btn.active {
         color: #fbbf24;
@@ -2862,7 +2765,7 @@ function updatePresenceCountsFromState(stateObj) {
       }
       .sp-sbq-badge {
         position: absolute;
-        top: -3px;
+        top: -4px;
         right: -2px;
         min-width: 15px;
         height: 15px;
@@ -2877,26 +2780,14 @@ function updatePresenceCountsFromState(stateObj) {
       }
 
       .synergy-count-locked {
-        display: inline-flex !important;
-        align-items: center !important;
-        gap: 8px !important;
-        vertical-align: middle !important;
-        position: static !important;
-        transform: none !important;
-        transition: none !important;
-        animation: none !important;
-      }
-      .synergy-count-locked input[type="number"] {
-        display: inline-block !important;
-        vertical-align: middle !important;
-        position: static !important;
-        transform: none !important;
-        transition: none !important;
-        animation: none !important;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        vertical-align: middle;
       }
       #adminCrownInline {
-        display: inline-flex !important;
-        align-items: center !important;
+        display: inline-flex;
+        align-items: center;
         gap: 6px;
         margin-left: 10px;
         padding: 6px 10px;
@@ -2906,7 +2797,7 @@ function updatePresenceCountsFromState(stateObj) {
         color: #fbbf24;
         font-weight: 700;
         font-size: 13px;
-        white-space: nowrap !important;
+        white-space: nowrap;
       }
       #adminCrownInline input[type="checkbox"] {
         width: 15px;
@@ -2915,7 +2806,7 @@ function updatePresenceCountsFromState(stateObj) {
         accent-color: #fbbf24;
       }
       #adminCrownTimeInput {
-        display: inline-block !important;
+        display: inline-block;
         margin-left: 8px;
         padding: 6px 10px;
         width: 145px;
@@ -2926,7 +2817,7 @@ function updatePresenceCountsFromState(stateObj) {
         font-size: 13px;
       }
       .admin-players-collapsed > :not(.admin-players-toggle) {
-        display: none !important;
+        display: none;
       }
       .admin-players-toggle {
         display: flex;
@@ -2944,7 +2835,7 @@ function updatePresenceCountsFromState(stateObj) {
         cursor: pointer;
       }
       .synergy-champ-tag {
-        display: inline-flex !important;
+        display: inline-flex;
         align-items: center;
         gap: 4px;
         margin-left: 6px;
@@ -2956,43 +2847,29 @@ function updatePresenceCountsFromState(stateObj) {
         font-size: 11px;
         font-weight: 700;
         pointer-events: none;
-        transition: none !important;
-        animation: none !important;
       }
       .synergy-crown-badge {
-        display: inline-flex !important;
+        display: inline-flex;
         align-items: center;
         margin-left: 6px;
         font-size: 14px;
         pointer-events: none;
-        transition: none !important;
-        animation: none !important;
-      }
-
-      #${BANNER_ID}, #${PLAY_SECTION_ID}, #${DRAWER_SECTION_ID} {
-        display: block;
-        width: 100% !important;
-        max-width: 100% !important;
-        flex: 1 1 100% !important;
-        grid-column: 1 / -1 !important;
-        box-sizing: border-box !important;
-        transition: none !important;
-        animation: none !important;
       }
 
       #${BANNER_ID} {
         position: relative;
         overflow: hidden;
         margin: 14px 0 18px 0;
-        padding: 24px 26px;
+        padding: 22px 24px;
         border-radius: 18px;
         border: 1px solid rgba(251, 191, 36, 0.85);
         background: linear-gradient(160deg, rgba(36, 21, 6, 0.94), rgba(14, 9, 4, 0.98));
-        box-shadow: 0 18px 42px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(254, 243, 199, 0.24);
+        box-shadow: 0 18px 42px rgba(0, 0, 0, 0.65);
         color: #f5f5f4;
+        box-sizing: border-box;
       }
       .synergy-hidden-block {
-        display: none !important;
+        display: none;
       }
       .synergy-crown-top {
         display: flex;
@@ -3097,6 +2974,7 @@ function updatePresenceCountsFromState(stateObj) {
         background: linear-gradient(160deg, rgba(28, 19, 10, 0.96), rgba(12, 10, 8, 0.98));
         color: #f5f5f4;
         box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+        box-sizing: border-box;
       }
       .sp-header {
         display: flex;
@@ -3266,7 +3144,7 @@ function updatePresenceCountsFromState(stateObj) {
       .sp-sq.dark { background: linear-gradient(145deg, #b8875a, #94663d); }
       .sp-sq.last-move { box-shadow: inset 0 0 0 3px rgba(250, 204, 21, 0.65); }
       .sp-sq.selected { box-shadow: inset 0 0 0 3px #22c55e; }
-      .sp-sq.in-check { background: radial-gradient(circle, #ef4444 10%, #991b1b 95%) !important; }
+      .sp-sq.in-check { background: radial-gradient(circle, #ef4444 10%, #991b1b 95%); }
       .sp-sq.legal-dot::after {
         content: "";
         position: absolute;
@@ -3281,42 +3159,11 @@ function updatePresenceCountsFromState(stateObj) {
       .sp-game-side { padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(251, 191, 36, 0.3); background: rgba(15, 12, 9, 0.9); }
       .sp-moves { max-height: 135px; overflow-y: auto; margin: 10px 0; padding: 8px; border-radius: 8px; background: rgba(0, 0, 0, 0.35); font-size: 12px; }
 
-      .sp-chat-box {
-        margin-top: 10px;
-        padding-top: 10px;
-        border-top: 1px solid rgba(251, 191, 36, 0.25);
-      }
-      .sp-chat-log {
-        max-height: 125px;
-        overflow-y: auto;
-        padding: 8px;
-        border-radius: 8px;
-        background: rgba(0, 0, 0, 0.42);
-        font-size: 12px;
-        display: flex;
-        flex-direction: column;
-        gap: 5px;
-      }
-      .sp-chat-msg {
-        padding: 5px 8px;
-        border-radius: 6px;
-        background: rgba(251, 191, 36, 0.1);
-        border: 1px solid rgba(251, 191, 36, 0.2);
-      }
-      .sp-chat-form {
-        display: flex;
-        gap: 6px;
-        margin-top: 7px;
-      }
-      .sp-chat-input {
-        flex: 1;
-        padding: 7px 10px;
-        border-radius: 8px;
-        border: 1px solid rgba(251, 191, 36, 0.45);
-        background: #0d0a04;
-        color: #fffbeb;
-        font-size: 12px;
-      }
+      .sp-chat-box { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(251, 191, 36, 0.25); }
+      .sp-chat-log { max-height: 125px; overflow-y: auto; padding: 8px; border-radius: 8px; background: rgba(0, 0, 0, 0.42); font-size: 12px; display: flex; flex-direction: column; gap: 5px; }
+      .sp-chat-msg { padding: 5px 8px; border-radius: 6px; background: rgba(251, 191, 36, 0.1); border: 1px solid rgba(251, 191, 36, 0.2); }
+      .sp-chat-form { display: flex; gap: 6px; margin-top: 7px; }
+      .sp-chat-input { flex: 1; padding: 7px 10px; border-radius: 8px; border: 1px solid rgba(251, 191, 36, 0.45); background: #0d0a04; color: #fffbeb; font-size: 12px; }
 
       .sp-settings-menu { display: flex; flex-direction: column; gap: 6px; max-width: 360px; }
       .sp-s-item {
@@ -3338,40 +3185,12 @@ function updatePresenceCountsFromState(stateObj) {
       .sp-s-item:hover { background: rgba(251, 191, 36, 0.1); border-color: rgba(251, 191, 36, 0.4); }
       .sp-s-item-left { display: inline-flex; align-items: center; gap: 12px; }
       .sp-s-badge { font-size: 11px; padding: 3px 8px; border-radius: 999px; background: rgba(251, 191, 36, 0.16); color: #fbbf24; white-space: nowrap; }
-      .sp-s-subpanel {
-        margin-top: 14px;
-        padding: 14px 16px;
-        border-radius: 12px;
-        border: 1px solid rgba(251, 191, 36, 0.3);
-        background: rgba(10, 8, 6, 0.85);
-        font-size: 13px;
-      }
-      .sp-s-check-row {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        padding: 6px 0;
-        cursor: pointer;
-        color: #f5f5f4;
-      }
-      .sp-s-check-row input[type="checkbox"] {
-        width: 16px;
-        height: 16px;
-        margin: 0;
-        flex-shrink: 0;
-        accent-color: #fbbf24;
-      }
+      .sp-s-subpanel { margin-top: 14px; padding: 14px 16px; border-radius: 12px; border: 1px solid rgba(251, 191, 36, 0.3); background: rgba(10, 8, 6, 0.85); font-size: 13px; }
+      .sp-s-check-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; cursor: pointer; color: #f5f5f4; }
+      .sp-s-check-row input[type="checkbox"] { width: 16px; height: 16px; margin: 0; flex-shrink: 0; accent-color: #fbbf24; }
 
       #${INVITE_TOAST_ID} { position: fixed; right: 16px; bottom: 16px; z-index: 99999; display: flex; flex-direction: column; gap: 10px; max-width: 340px; }
-      .sp-toast {
-        padding: 12px 14px;
-        border-radius: 12px;
-        border: 1px solid #fbbf24;
-        background: rgba(18, 13, 8, 0.97);
-        color: #fffbeb;
-        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.7);
-        font-size: 13px;
-      }
+      .sp-toast { padding: 12px 14px; border-radius: 12px; border: 1px solid #fbbf24; background: rgba(18, 13, 8, 0.97); color: #fffbeb; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.7); font-size: 13px; }
       .sp-toast-btns { display: flex; gap: 8px; margin-top: 10px; }
       .sp-btn-accept { flex: 1; padding: 7px 10px; border-radius: 8px; border: none; background: #22c55e; color: #052e16; font-weight: 800; cursor: pointer; }
       .sp-btn-decline { flex: 1; padding: 7px 10px; border-radius: 8px; border: none; background: #ef4444; color: #ffffff; font-weight: 800; cursor: pointer; }
@@ -3964,23 +3783,12 @@ function updatePresenceCountsFromState(stateObj) {
       const row = ni.closest("div, label, p, span") || ni.parentElement;
       if (!row || row === document.body) continue;
       if (!row.classList.contains("synergy-count-locked")) row.classList.add("synergy-count-locked");
-      if (ni.dataset.synergyNumBound !== "1") {
-        ni.dataset.synergyNumBound = "1";
-        const keepSteady = () => {
-          ni.style.position = "static";
-          ni.style.top = "auto";
-          ni.style.bottom = "auto";
-          ni.style.transform = "none";
-        };
-        ni.addEventListener("input", keepSteady);
-        ni.addEventListener("change", keepSteady);
-      }
     }
   }
 
   function bindAdminControls() {
     const now = Date.now();
-    if (now - lastAdminBindAt < 450) return;
+    if (now - lastAdminBindAt < 500) return;
     lastAdminBindAt = now;
 
     lockNumberCountRow();
@@ -4087,25 +3895,15 @@ function updatePresenceCountsFromState(stateObj) {
     }
   }
 
-  function cloneBoard(b) {
-    return b.map((row) => [...row]);
-  }
-  function isWhitePiece(p) {
-    return Boolean(p && p === p.toUpperCase());
-  }
-  function sameColor(a, b) {
-    if (!a || !b) return false;
-    return isWhitePiece(a) === isWhitePiece(b);
-  }
+  function cloneBoard(b) { return b.map((row) => [...row]); }
+  function isWhitePiece(p) { return Boolean(p && p === p.toUpperCase()); }
+  function sameColor(a, b) { if (!a || !b) return false; return isWhitePiece(a) === isWhitePiece(b); }
   function isPathClear(board, r1, c1, r2, c2) {
-    const dr = Math.sign(r2 - r1);
-    const dc = Math.sign(c2 - c1);
-    let r = r1 + dr,
-      c = c1 + dc;
+    const dr = Math.sign(r2 - r1), dc = Math.sign(c2 - c1);
+    let r = r1 + dr, c = c1 + dc;
     while (r !== r2 || c !== c2) {
       if (board[r][c]) return false;
-      r += dr;
-      c += dc;
+      r += dr; c += dc;
     }
     return true;
   }
@@ -4120,10 +3918,8 @@ function updatePresenceCountsFromState(stateObj) {
 
     const white = isWhitePiece(piece);
     const kind = piece.toLowerCase();
-    const dr = r2 - r1,
-      dc = c2 - c1;
-    const absDr = Math.abs(dr),
-      absDc = Math.abs(dc);
+    const dr = r2 - r1, dc = c2 - c1;
+    const absDr = Math.abs(dr), absDc = Math.abs(dc);
 
     if (kind === "p") {
       const dir = white ? -1 : 1;
@@ -4145,11 +3941,7 @@ function updatePresenceCountsFromState(stateObj) {
 
   function findKing(board, whiteKing) {
     const target = whiteKing ? "K" : "k";
-    for (let r = 0; r < 8; r++) {
-      for (let c = 0; c < 8; c++) {
-        if (board[r][c] === target) return [r, c];
-      }
-    }
+    for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) if (board[r][c] === target) return [r, c];
     return null;
   }
 
@@ -4214,28 +4006,22 @@ function updatePresenceCountsFromState(stateObj) {
 
   function getLegalMovesForSquare(board, r1, c1, turnIsWhite, castlingRights) {
     const moves = [];
-    for (let r2 = 0; r2 < 8; r2++) {
-      for (let c2 = 0; c2 < 8; c2++) {
-        if (isLegalMove(board, r1, c1, r2, c2, turnIsWhite, castlingRights)) moves.push([r2, c2]);
-      }
+    for (let r2 = 0; r2 < 8; r2++) for (let c2 = 0; c2 < 8; c2++) {
+      if (isLegalMove(board, r1, c1, r2, c2, turnIsWhite, castlingRights)) moves.push([r2, c2]);
     }
     return moves;
   }
 
   function hasAnyLegalMove(board, turnIsWhite, castlingRights) {
-    for (let r1 = 0; r1 < 8; r1++) {
-      for (let c1 = 0; c1 < 8; c1++) {
-        const p = board[r1][c1];
-        if (!p || isWhitePiece(p) !== turnIsWhite) continue;
-        if (getLegalMovesForSquare(board, r1, c1, turnIsWhite, castlingRights).length > 0) return true;
-      }
+    for (let r1 = 0; r1 < 8; r1++) for (let c1 = 0; c1 < 8; c1++) {
+      const p = board[r1][c1];
+      if (!p || isWhitePiece(p) !== turnIsWhite) continue;
+      if (getLegalMovesForSquare(board, r1, c1, turnIsWhite, castlingRights).length > 0) return true;
     }
     return false;
   }
 
-  function coordsToAlg(r, c) {
-    return `${"abcdefgh"[c]}${8 - r}`;
-  }
+  function coordsToAlg(r, c) { return `${"abcdefgh"[c]}${8 - r}`; }
 
   function formatClockMs(ms) {
     const safe = Math.max(0, Math.floor((ms || 0) / 1000));
@@ -4638,7 +4424,6 @@ function updatePresenceCountsFromState(stateObj) {
       .join("");
   }
 
-  // "Onlinelar: 1 | Mehmonlar: 0" qatorining AYNAN YUQORISIGA 4 ta ikonkani qo‘yish
   function ensureSidebarQuickBarAboveOnline() {
     const me = getSelfPlayer();
     const hub = readHubState();
@@ -4651,7 +4436,7 @@ function updatePresenceCountsFromState(stateObj) {
     let bar = document.getElementById(SIDEBAR_QUICKBAR_ID);
 
     if (!bar) {
-      const allEls = Array.from(document.querySelectorAll("div, span, p, small, footer, aside, section")).filter(
+      const allEls = Array.from(document.querySelectorAll("div, span, p, small, footer, aside")).filter(
         (el) => !el.closest(`#${PLAY_SECTION_ID}, #${DRAWER_SECTION_ID}, #${INVITE_TOAST_ID}, #${SIDEBAR_QUICKBAR_ID}`)
       );
       const onlineNode = allEls.find((el) => /onlinelar\s*:/i.test((el.textContent || "").trim()));
@@ -4661,9 +4446,9 @@ function updatePresenceCountsFromState(stateObj) {
       let cur = onlineNode.parentElement;
       while (cur && cur !== document.body) {
         const r = cur.getBoundingClientRect();
-        if (r.width > 0 && r.width < 460 && r.height > 0 && r.height < 140) {
+        if (r.width > 0 && r.width < 340 && r.height > 0 && r.height < 90) {
           rowTarget = cur;
-        } else if (r.width >= 460) {
+        } else if (r.width >= 340) {
           break;
         }
         cur = cur.parentElement;
@@ -5179,8 +4964,8 @@ function updatePresenceCountsFromState(stateObj) {
   }
 
   function bindGlobalEvents() {
-    if (document.body.dataset.synergyAllEventsBound === "6") return;
-    document.body.dataset.synergyAllEventsBound = "6";
+    if (document.body.dataset.synergyAllEventsBound === "8") return;
+    document.body.dataset.synergyAllEventsBound = "8";
 
     document.addEventListener("submit", (e) => {
       const gameForm = e.target.closest("[data-game-chat-form]");
@@ -5207,15 +4992,6 @@ function updatePresenceCountsFromState(stateObj) {
     });
 
     document.addEventListener("click", (e) => {
-      if (e.target.closest("a, button, nav, aside")) {
-        lastBannerHtml = "";
-        lastProfileHtml = "";
-        lastPlaySkeletonSig = "";
-        lastOnlineHtml = "";
-        lastGameHtml = "";
-        lastDrawerSig = "";
-      }
-
       const iconBtn = e.target.closest("[data-icon-tab]");
       if (iconBtn) {
         const nextTab = iconBtn.getAttribute("data-icon-tab");
@@ -5237,8 +5013,7 @@ function updatePresenceCountsFromState(stateObj) {
 
       const plusBtn = e.target.closest("[data-quick-plus-invite]");
       if (plusBtn) {
-        const targetNick = plusBtn.getAttribute("data-quick-plus-invite");
-        sendChallengeInvite(targetNick, selectedTc);
+        sendChallengeInvite(plusBtn.getAttribute("data-quick-plus-invite"), selectedTc);
         return;
       }
 
@@ -5262,8 +5037,7 @@ function updatePresenceCountsFromState(stateObj) {
 
       const sToggle = e.target.closest("[data-toggle-setting]");
       if (sToggle) {
-        const key = sToggle.getAttribute("data-toggle-setting");
-        writeSettings({ [key]: Boolean(sToggle.checked) });
+        writeSettings({ [sToggle.getAttribute("data-toggle-setting")]: Boolean(sToggle.checked) });
         return;
       }
 
@@ -5431,7 +5205,7 @@ function updatePresenceCountsFromState(stateObj) {
         rafScheduled = false;
         runAll();
       });
-    }, 320);
+    }, 450);
   }
 
   function attachObserver() {
@@ -5460,7 +5234,7 @@ function updatePresenceCountsFromState(stateObj) {
   attachObserver();
 
   if (!clockInterval) clockInterval = setInterval(tickActiveClock, 1000);
-  if (!cloudSyncTimer) cloudSyncTimer = setInterval(pullFromCloudOnce, 6000);
+  if (!cloudSyncTimer) cloudSyncTimer = setInterval(pullFromCloudOnce, 8000);
 
   window.addEventListener("hashchange", () => {
     lastBannerHtml = "";
