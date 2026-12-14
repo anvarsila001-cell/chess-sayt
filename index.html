@@ -2031,7 +2031,7 @@ function updatePresenceCountsFromState(stateObj) {
   const READ_CHAT_KEY = "synergyReadChatIds_v1";
 
   const SUPABASE_TABLE = "tournament_champion_state";
-  const STYLE_ID = "synergyAllInOneStyleV4";
+  const STYLE_ID = "synergyAllInOneStyleV6";
   const BANNER_ID = "synergyCrownPromoBanner";
   const PLAY_SECTION_ID = "synergyPlaySection";
   const DRAWER_SECTION_ID = "synergyTopIconDrawer";
@@ -2071,6 +2071,7 @@ function updatePresenceCountsFromState(stateObj) {
   let lastOnlineHtml = "";
   let lastGameHtml = "";
   let lastDrawerSig = "";
+  let lastQuickBarSig = "";
   let lastAdminBindAt = 0;
   let lastCloudPushAt = 0;
   let lastCloudPullAt = 0;
@@ -2083,8 +2084,7 @@ function updatePresenceCountsFromState(stateObj) {
   let selectedSquare = null;
   let legalTargets = [];
 
-  // Qaysi ikonka ochiq: null | "players" | "messages" | "calls" | "settings"
-  let activeIconPanel = null;
+  let activeIconPanel = null; // null | "players" | "messages" | "calls" | "settings"
   let activeSettingsTab = "all";
 
   function getVal(k) {
@@ -2335,6 +2335,7 @@ function updatePresenceCountsFromState(stateObj) {
     writeJson(CHAT_MESSAGES_KEY, msgs.slice(-120));
     lastGameHtml = "";
     lastDrawerSig = "";
+    lastQuickBarSig = "";
     scheduleRunAll(true);
   }
 
@@ -2346,6 +2347,7 @@ function updatePresenceCountsFromState(stateObj) {
       if (slugify(m.sender) !== slugify(me.nick)) readSet.add(m.id);
     });
     writeJson(READ_CHAT_KEY, Array.from(readSet).slice(-200));
+    lastQuickBarSig = "";
   }
 
   function getUnreadMessages() {
@@ -2554,7 +2556,7 @@ function updatePresenceCountsFromState(stateObj) {
     const sb = getSupabaseClient();
     if (!sb) return;
     const now = Date.now();
-    if (now - lastCloudPullAt < 3500) return;
+    if (now - lastCloudPullAt < 5000) return;
     lastCloudPullAt = now;
 
     sb.from(SUPABASE_TABLE)
@@ -2617,6 +2619,7 @@ function updatePresenceCountsFromState(stateObj) {
           lastBannerHtml = "";
           lastPlaySkeletonSig = "";
           lastDrawerSig = "";
+          lastQuickBarSig = "";
           scheduleRunAll(true);
         }
       })
@@ -2627,7 +2630,7 @@ function updatePresenceCountsFromState(stateObj) {
     const sb = getSupabaseClient();
     if (!sb) return;
     const now = Date.now();
-    if (now - lastCloudPushAt < 600) return;
+    if (now - lastCloudPushAt < 800) return;
     lastCloudPushAt = now;
 
     const crown = readCrown();
@@ -2708,49 +2711,57 @@ function updatePresenceCountsFromState(stateObj) {
     `;
   }
 
-  function getBannerBeforeLayerCss() {
+  function getFixedBackgroundCss() {
     const customUrl = String(CROWN_BANNER_IMAGE_URL || "").trim();
     if (customUrl) {
       const safe = customUrl.replace(/"/g, "%22");
       return `
-        content: "";
-        position: absolute;
-        inset: 0;
-        z-index: 0;
-        pointer-events: none;
+        position: fixed !important;
+        inset: 0 !important;
+        width: 100vw !important;
+        height: 100vh !important;
+        z-index: 0 !important;
+        pointer-events: none !important;
+        transform: none !important;
+        animation: none !important;
+        transition: none !important;
         background-image:
-          linear-gradient(155deg, rgba(14, 10, 5, 0.56), rgba(8, 6, 3, 0.80)),
-          url("${safe}");
-        background-size: cover, cover;
-        background-position: center, center;
-        background-repeat: no-repeat, no-repeat;
+          linear-gradient(155deg, rgba(14, 10, 5, 0.58), rgba(8, 6, 3, 0.82)),
+          url("${safe}") !important;
+        background-size: cover, cover !important;
+        background-position: center center, center center !important;
+        background-repeat: no-repeat, no-repeat !important;
       `;
     }
 
     const richPattern = encodeURIComponent(`
       <svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
-        <rect width="80" height="80" fill="rgba(251,191,36,0.045)"/>
-        <rect x="80" y="80" width="80" height="80" fill="rgba(251,191,36,0.045)"/>
-        <path d="M0 80 H160 M80 0 V160" stroke="rgba(251,191,36,0.07)" stroke-width="1"/>
-        <path d="M22 46 L26 28 L34 38 L40 24 L46 38 L54 28 L58 46 Z" fill="none" stroke="rgba(251,191,36,0.16)" stroke-width="1.2"/>
-        <circle cx="120" cy="120" r="22" fill="none" stroke="rgba(245,158,11,0.13)" stroke-width="1"/>
+        <rect width="80" height="80" fill="rgba(251,191,36,0.035)"/>
+        <rect x="80" y="80" width="80" height="80" fill="rgba(251,191,36,0.035)"/>
+        <path d="M0 80 H160 M80 0 V160" stroke="rgba(251,191,36,0.06)" stroke-width="1"/>
+        <path d="M22 46 L26 28 L34 38 L40 24 L46 38 L54 28 L58 46 Z" fill="none" stroke="rgba(251,191,36,0.14)" stroke-width="1.2"/>
+        <circle cx="120" cy="120" r="22" fill="none" stroke="rgba(245,158,11,0.11)" stroke-width="1"/>
       </svg>
     `);
 
     return `
-      content: "";
-      position: absolute;
-      inset: 0;
-      z-index: 0;
-      pointer-events: none;
-      background-color: #140c05;
+      position: fixed !important;
+      inset: 0 !important;
+      width: 100vw !important;
+      height: 100vh !important;
+      z-index: 0 !important;
+      pointer-events: none !important;
+      transform: none !important;
+      animation: none !important;
+      transition: none !important;
+      background-color: #140c05 !important;
       background-image:
-        radial-gradient(ellipse 75% 55% at 50% 0%, rgba(251, 191, 36, 0.30), rgba(180, 83, 9, 0.12) 55%, transparent 78%),
-        linear-gradient(160deg, rgba(46, 26, 7, 0.92), rgba(20, 12, 5, 0.96) 52%, rgba(10, 7, 3, 0.99)),
-        url("data:image/svg+xml,${richPattern}");
-      background-size: cover, cover, 160px 160px;
-      background-position: center, center, top left;
-      background-repeat: no-repeat, no-repeat, repeat;
+        radial-gradient(ellipse 75% 55% at 50% 0%, rgba(251, 191, 36, 0.24), rgba(180, 83, 9, 0.10) 55%, transparent 78%),
+        linear-gradient(160deg, rgba(46, 26, 7, 0.90), rgba(20, 12, 5, 0.95) 52%, rgba(10, 7, 3, 0.98)),
+        url("data:image/svg+xml,${richPattern}") !important;
+      background-size: cover, cover, 160px 160px !important;
+      background-position: center center, center center, top left !important;
+      background-repeat: no-repeat, no-repeat, repeat !important;
     `;
   }
 
@@ -2790,37 +2801,69 @@ function updatePresenceCountsFromState(stateObj) {
       ${lightUiCss}
       ${collapseCss}
 
+      /* Barcha bo'limlarda qo'zg'almas va bir xil orqa fon */
+      body {
+        position: relative;
+        background-attachment: fixed !important;
+      }
+      body::before {
+        content: "" !important;
+        ${getFixedBackgroundCss()}
+      }
+      body > * {
+        position: relative;
+        z-index: 1;
+      }
+
+      /* Asosiy bo'lim kontentlari torayib ketmasligi uchun (Turnir jadvali, Qatnashish, O'yinchilar, Admin) */
+      main, #app, .main-content, .content, .page-content, .view-container, section, article {
+        min-width: 0 !important;
+        max-width: 100% !important;
+        box-sizing: border-box !important;
+      }
+      main > div, #app > div, .main-content > div, .content > div {
+        min-width: 0 !important;
+        max-width: 100% !important;
+        flex: 1 1 auto !important;
+        box-sizing: border-box !important;
+      }
+
       #${SIDEBAR_QUICKBAR_ID} {
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: 6px;
-        width: 100%;
-        margin: 0 0 8px 0;
-        padding: 0 0 8px 0;
-        border-bottom: 1px solid rgba(148, 163, 184, 0.24);
+        display: grid !important;
+        grid-template-columns: repeat(4, 1fr) !important;
+        gap: 6px !important;
+        width: 100% !important;
+        min-width: 150px !important;
+        margin: 0 0 8px 0 !important;
+        padding: 0 0 8px 0 !important;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.25) !important;
+        position: relative !important;
+        z-index: 40 !important;
+        opacity: 1 !important;
+        visibility: visible !important;
       }
       .sp-sbq-btn {
         position: relative;
-        display: flex;
+        display: flex !important;
         align-items: center;
         justify-content: center;
         padding: 7px 4px;
         border-radius: 7px;
-        border: 1px solid transparent;
-        background: rgba(255, 255, 255, 0.04);
-        color: #cbd5e1;
+        border: 1px solid rgba(251, 191, 36, 0.25);
+        background: rgba(20, 14, 7, 0.9);
+        color: #f5f5f4;
         font-size: 13px;
         cursor: pointer;
       }
       .sp-sbq-btn:hover, .sp-sbq-btn.active {
         color: #fbbf24;
-        background: rgba(251, 191, 36, 0.16);
-        border-color: rgba(251, 191, 36, 0.45);
+        background: rgba(251, 191, 36, 0.2);
+        border-color: rgba(251, 191, 36, 0.6);
       }
       .sp-sbq-badge {
         position: absolute;
-        top: 1px;
-        right: 3px;
+        top: -3px;
+        right: -2px;
         min-width: 15px;
         height: 15px;
         padding: 0 3px;
@@ -2926,6 +2969,17 @@ function updatePresenceCountsFromState(stateObj) {
         animation: none !important;
       }
 
+      #${BANNER_ID}, #${PLAY_SECTION_ID}, #${DRAWER_SECTION_ID} {
+        display: block;
+        width: 100% !important;
+        max-width: 100% !important;
+        flex: 1 1 100% !important;
+        grid-column: 1 / -1 !important;
+        box-sizing: border-box !important;
+        transition: none !important;
+        animation: none !important;
+      }
+
       #${BANNER_ID} {
         position: relative;
         overflow: hidden;
@@ -2933,16 +2987,9 @@ function updatePresenceCountsFromState(stateObj) {
         padding: 24px 26px;
         border-radius: 18px;
         border: 1px solid rgba(251, 191, 36, 0.85);
-        background-color: #140c05;
+        background: linear-gradient(160deg, rgba(36, 21, 6, 0.94), rgba(14, 9, 4, 0.98));
         box-shadow: 0 18px 42px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(254, 243, 199, 0.24);
         color: #f5f5f4;
-      }
-      #${BANNER_ID}::before {
-        ${getBannerBeforeLayerCss()}
-      }
-      #${BANNER_ID} > * {
-        position: relative;
-        z-index: 1;
       }
       .synergy-hidden-block {
         display: none !important;
@@ -3933,7 +3980,7 @@ function updatePresenceCountsFromState(stateObj) {
 
   function bindAdminControls() {
     const now = Date.now();
-    if (now - lastAdminBindAt < 350) return;
+    if (now - lastAdminBindAt < 450) return;
     lastAdminBindAt = now;
 
     lockNumberCountRow();
@@ -4350,6 +4397,7 @@ function updatePresenceCountsFromState(stateObj) {
     writeHubState(hub);
     lastOnlineHtml = "";
     lastDrawerSig = "";
+    lastQuickBarSig = "";
     scheduleRunAll(true);
   }
 
@@ -4365,6 +4413,7 @@ function updatePresenceCountsFromState(stateObj) {
     else {
       lastOnlineHtml = "";
       lastDrawerSig = "";
+      lastQuickBarSig = "";
       scheduleRunAll(true);
     }
   }
@@ -4432,7 +4481,7 @@ function updatePresenceCountsFromState(stateObj) {
           `#${BANNER_ID}, #${PLAY_SECTION_ID}, #${DRAWER_SECTION_ID}, #${INVITE_TOAST_ID}, #${PROFILE_INVITE_ID}, #${SIDEBAR_QUICKBAR_ID}`
         )
     );
-    for (let i = 0; i < els.length && i < 500; i++) {
+    for (let i = 0; i < els.length && i < 450; i++) {
       const el = els[i];
       if (el.children.length > 5) continue;
       const txt = (el.textContent || "").trim();
@@ -4589,7 +4638,7 @@ function updatePresenceCountsFromState(stateObj) {
       .join("");
   }
 
-  // 4 ta ikonkani "Onlinelar: ... | Mehmonlar: ..." blokining AYNAN YUQORISIGA (ustiga) qo‘yish
+  // "Onlinelar: 1 | Mehmonlar: 0" qatorining AYNAN YUQORISIGA 4 ta ikonkani qo‘yish
   function ensureSidebarQuickBarAboveOnline() {
     const me = getSelfPlayer();
     const hub = readHubState();
@@ -4598,39 +4647,50 @@ function updatePresenceCountsFromState(stateObj) {
     ).length;
     const unreadMsgsCount = getUnreadMessages().length;
 
+    const sig = JSON.stringify({ activeIconPanel, pendingInvitesCount, unreadMsgsCount });
     let bar = document.getElementById(SIDEBAR_QUICKBAR_ID);
+
     if (!bar) {
-      const candidates = Array.from(document.querySelectorAll("div, span, p, small, footer, aside")).filter(
+      const allEls = Array.from(document.querySelectorAll("div, span, p, small, footer, aside, section")).filter(
         (el) => !el.closest(`#${PLAY_SECTION_ID}, #${DRAWER_SECTION_ID}, #${INVITE_TOAST_ID}, #${SIDEBAR_QUICKBAR_ID}`)
       );
-      const onlineStatEl = candidates.find(
-        (el) => el.children.length <= 2 && /onlinelar\s*:/i.test((el.textContent || "").trim())
-      );
-      if (!onlineStatEl) return;
+      const onlineNode = allEls.find((el) => /onlinelar\s*:/i.test((el.textContent || "").trim()));
+      if (!onlineNode) return;
 
-      // Onlinelar matni turgan qator/blokning o‘zi ustiga joylashtiramiz (yoniga emas, tepasiga)
-      const statBlock =
-        onlineStatEl.closest("div") && onlineStatEl.closest("div") !== document.body
-          ? onlineStatEl.closest("div")
-          : onlineStatEl;
+      let rowTarget = onlineNode;
+      let cur = onlineNode.parentElement;
+      while (cur && cur !== document.body) {
+        const r = cur.getBoundingClientRect();
+        if (r.width > 0 && r.width < 460 && r.height > 0 && r.height < 140) {
+          rowTarget = cur;
+        } else if (r.width >= 460) {
+          break;
+        }
+        cur = cur.parentElement;
+      }
 
       bar = document.createElement("div");
       bar.id = SIDEBAR_QUICKBAR_ID;
-      if (statBlock.parentElement) {
-        statBlock.parentElement.insertBefore(bar, statBlock);
+      if (rowTarget.parentElement) {
+        rowTarget.parentElement.insertBefore(bar, rowTarget);
+      } else {
+        rowTarget.prepend(bar);
       }
     }
 
-    bar.innerHTML = `
-      <button type="button" class="sp-sbq-btn ${activeIconPanel === "players" ? "active" : ""}" title="Onlayn o‘yinchilar (+ taklif)" data-icon-tab="players">👥</button>
-      <button type="button" class="sp-sbq-btn ${activeIconPanel === "messages" ? "active" : ""}" title="Xabarlar" data-icon-tab="messages">
-        ✉️${unreadMsgsCount ? `<span class="sp-sbq-badge">${unreadMsgsCount}</span>` : ""}
-      </button>
-      <button type="button" class="sp-sbq-btn ${activeIconPanel === "calls" ? "active" : ""}" title="Chaqirishlar va turnir eslatmalari" data-icon-tab="calls">
-        🔔${pendingInvitesCount ? `<span class="sp-sbq-badge">${pendingInvitesCount}</span>` : ""}
-      </button>
-      <button type="button" class="sp-sbq-btn ${activeIconPanel === "settings" ? "active" : ""}" title="Sozlamalar" data-icon-tab="settings">⚙️</button>
-    `;
+    if (sig !== lastQuickBarSig || !bar.innerHTML.trim()) {
+      lastQuickBarSig = sig;
+      bar.innerHTML = `
+        <button type="button" class="sp-sbq-btn ${activeIconPanel === "players" ? "active" : ""}" title="Onlayn o‘yinchilar (+ taklif)" data-icon-tab="players">👥</button>
+        <button type="button" class="sp-sbq-btn ${activeIconPanel === "messages" ? "active" : ""}" title="Xabarlar" data-icon-tab="messages">
+          ✉️${unreadMsgsCount ? `<span class="sp-sbq-badge">${unreadMsgsCount}</span>` : ""}
+        </button>
+        <button type="button" class="sp-sbq-btn ${activeIconPanel === "calls" ? "active" : ""}" title="Chaqirishlar va turnir eslatmalari" data-icon-tab="calls">
+          🔔${pendingInvitesCount ? `<span class="sp-sbq-badge">${pendingInvitesCount}</span>` : ""}
+        </button>
+        <button type="button" class="sp-sbq-btn ${activeIconPanel === "settings" ? "active" : ""}" title="Sozlamalar" data-icon-tab="settings">⚙️</button>
+      `;
+    }
   }
 
   function renderTopIconDrawer(onHome) {
@@ -4638,7 +4698,9 @@ function updatePresenceCountsFromState(stateObj) {
     let drawer = document.getElementById(DRAWER_SECTION_ID);
 
     if (!activeIconPanel || !onHome || !mount) {
-      if (drawer) drawer.classList.add("synergy-hidden-block");
+      if (drawer && !drawer.classList.contains("synergy-hidden-block")) {
+        drawer.classList.add("synergy-hidden-block");
+      }
       return;
     }
 
@@ -5117,8 +5179,8 @@ function updatePresenceCountsFromState(stateObj) {
   }
 
   function bindGlobalEvents() {
-    if (document.body.dataset.synergyAllEventsBound === "4") return;
-    document.body.dataset.synergyAllEventsBound = "4";
+    if (document.body.dataset.synergyAllEventsBound === "6") return;
+    document.body.dataset.synergyAllEventsBound = "6";
 
     document.addEventListener("submit", (e) => {
       const gameForm = e.target.closest("[data-game-chat-form]");
@@ -5145,12 +5207,22 @@ function updatePresenceCountsFromState(stateObj) {
     });
 
     document.addEventListener("click", (e) => {
+      if (e.target.closest("a, button, nav, aside")) {
+        lastBannerHtml = "";
+        lastProfileHtml = "";
+        lastPlaySkeletonSig = "";
+        lastOnlineHtml = "";
+        lastGameHtml = "";
+        lastDrawerSig = "";
+      }
+
       const iconBtn = e.target.closest("[data-icon-tab]");
       if (iconBtn) {
         const nextTab = iconBtn.getAttribute("data-icon-tab");
         activeIconPanel = activeIconPanel === nextTab ? null : nextTab;
         if (activeIconPanel === "messages") markIncomingMessagesRead();
         lastDrawerSig = "";
+        lastQuickBarSig = "";
         scheduleRunAll(true);
         return;
       }
@@ -5158,6 +5230,7 @@ function updatePresenceCountsFromState(stateObj) {
       if (e.target.closest("[data-close-icon-drawer='1']")) {
         activeIconPanel = null;
         lastDrawerSig = "";
+        lastQuickBarSig = "";
         scheduleRunAll(true);
         return;
       }
@@ -5358,7 +5431,7 @@ function updatePresenceCountsFromState(stateObj) {
         rafScheduled = false;
         runAll();
       });
-    }, 240);
+    }, 320);
   }
 
   function attachObserver() {
@@ -5366,6 +5439,7 @@ function updatePresenceCountsFromState(stateObj) {
     globalObserver = new MutationObserver((mutations) => {
       if (isSyncingDom) return;
       const meaningful = mutations.some((m) => {
+        if (m.type === "attributes") return false;
         const t = m.target;
         if (!t || !t.closest) return true;
         return !t.closest(
@@ -5386,7 +5460,7 @@ function updatePresenceCountsFromState(stateObj) {
   attachObserver();
 
   if (!clockInterval) clockInterval = setInterval(tickActiveClock, 1000);
-  if (!cloudSyncTimer) cloudSyncTimer = setInterval(pullFromCloudOnce, 4500);
+  if (!cloudSyncTimer) cloudSyncTimer = setInterval(pullFromCloudOnce, 6000);
 
   window.addEventListener("hashchange", () => {
     lastBannerHtml = "";
@@ -5403,6 +5477,7 @@ function updatePresenceCountsFromState(stateObj) {
     lastOnlineHtml = "";
     lastGameHtml = "";
     lastDrawerSig = "";
+    lastQuickBarSig = "";
     scheduleRunAll(true);
   });
 })();
