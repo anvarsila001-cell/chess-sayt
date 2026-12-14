@@ -3402,10 +3402,13 @@ function updatePresenceCountsFromState(stateObj) {
     const homeEl = document.getElementById("home") || document.querySelector(".home-view, [data-view='home']");
     if (homeEl) return isReallyVisible(homeEl);
 
+       // Jadval bo'lsa ham Bosh sahifada banner turishi kerak, aks holda banner o'chib-yonadi
+    // Faqat aniq boshqa sahifa ekanini tekshiramiz
     const visibleStandings = Array.from(document.querySelectorAll("table tr")).filter(
       (tr) => !tr.closest(`#${BANNER_ID}`) && isReallyVisible(tr) && tr.querySelectorAll("td").length >= 3
     );
-    if (visibleStandings.length >= 2) return false;
+    // Jadval borligi Bosh sahifa emas degani emas - hash ni tekshiramiz
+    if (window.location.hash && /admin|tour|turnir|jadval|qatnash|board|game|play|match|players|oyinch/i.test(window.location.hash)) return false;
 
     const hasOtherView = Array.from(document.querySelectorAll("h1, h2, h3, h4, div, span")).some(
       (el) =>
@@ -3417,7 +3420,7 @@ function updatePresenceCountsFromState(stateObj) {
     return !hasOtherView;
   }
 
-  function findSidebarHomeAndStandingsButtons() {
+   function findSidebarHomeAndStandingsButtons() {
     const allEls = Array.from(document.querySelectorAll("a, button, div, li, span")).filter(
       (el) =>
         !el.closest(`#${PLAY_SECTION_ID}, #${DRAWER_SECTION_ID}, #${SIDEBAR_QUICKBAR_ID}, #${BANNER_ID}, #${SIDEBAR_PLAY_BTN_ID}`) &&
@@ -3427,8 +3430,9 @@ function updatePresenceCountsFromState(stateObj) {
         el.getBoundingClientRect().height < 130
     );
 
-    const homeRaw = allEls.find((el) => /^\s*bosh\s*sahifa\s*$/i.test((el.textContent || "").trim()));
-    const standingsRaw = allEls.find((el) => /^\s*turnir\s*jadvali\s*$/i.test((el.textContent || "").trim()));
+    // Yumshoq qidiruv - icon bo'lsa ham topadi
+    const homeRaw = allEls.find((el) => /bosh\s*sahifa/i.test((el.textContent || "").trim()));
+    const standingsRaw = allEls.find((el) => /turnir\s*jadvali/i.test((el.textContent || "").trim()));
 
     const resolveRow = (node) => {
       if (!node) return null;
@@ -3450,7 +3454,6 @@ function updatePresenceCountsFromState(stateObj) {
       standingsBtn: resolveRow(standingsRaw)
     };
   }
-
   function getMountTarget() {
     const homeEl = document.getElementById("home") || document.querySelector(".home-view, [data-view='home']");
     if (homeEl && isReallyVisible(homeEl)) return homeEl;
@@ -3813,17 +3816,17 @@ function updatePresenceCountsFromState(stateObj) {
 
     const contentKey = `${tourName}|${tcVal}|${startVal}|${endVal}|${tojdorNick}|${challengers.join(",")}|${sched.statusText}|${JSON.stringify(readPredictions())}`;
 
-    if (!banner) {
+        if (!banner) {
       banner = document.createElement("section");
       banner.id = BANNER_ID;
       mount.prepend(banner);
     } else {
       banner.classList.remove("synergy-hidden-block");
-      if (banner.parentElement !== mount) {
+      // Banner allaqachon joyida bo'lsa, boshqa ko'chirma - miltillash shu yerdan edi
+      if (banner.parentElement !== mount || mount.firstElementChild !== banner) {
         mount.prepend(banner);
       }
     }
-
     if (contentKey !== lastBannerContentKey || !banner.innerHTML.trim()) {
       lastBannerContentKey = contentKey;
 
