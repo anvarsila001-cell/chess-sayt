@@ -2023,7 +2023,8 @@ function updatePresenceCountsFromState(stateObj) {
   const BANNER_ID = "synergyCrownPromoBanner";
   const SUPABASE_TABLE = "tournament_champion_state";
 
-  // Yuborgan rasmni loyihaga fayl qilib saqlagan bo'lsangiz, masalan "./crown-bg.jpg" deb yozing
+  // O'zingizning rasm faylingiz bo'lsa shu yerga yozing, masalan: "./crown-bg.jpg"
+  // Bo'sh qolsa, ichki chiroyli shaxmat-toj naqshli fon ishlaydi.
   const CUSTOM_BG_URL = "";
 
   const mem = {};
@@ -2076,6 +2077,16 @@ function updatePresenceCountsFromState(stateObj) {
       .replace(/\s*\([^)]*\)\s*$/g, "")
       .replace(/\s+/g, " ")
       .trim();
+  }
+
+  function formatDateTimeNice(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "Belgilanmagan";
+    const m = s.match(/^(\d{4})-(\d{2})-(\d{2})[T\s](\d{2}):(\d{2})/);
+    if (m) {
+      return `${m[3]}.${m[2]}.${m[1]}, ${m[4]}:${m[5]}`;
+    }
+    return s;
   }
 
   function formatTcLabel(raw) {
@@ -2247,9 +2258,22 @@ function updatePresenceCountsFromState(stateObj) {
   function getBannerBgRule() {
     if (CUSTOM_BG_URL && CUSTOM_BG_URL.trim()) {
       const safe = CUSTOM_BG_URL.trim().replace(/"/g, "%22");
-      return `linear-gradient(155deg, rgba(14, 9, 3, 0.72), rgba(6, 4, 2, 0.88)), url("${safe}")`;
+      return `linear-gradient(155deg, rgba(16, 10, 3, 0.72), rgba(7, 4, 2, 0.88)), url("${safe}")`;
     }
-    return `linear-gradient(155deg, rgba(34, 20, 4, 0.90), rgba(10, 7, 3, 0.97))`;
+    const svgPattern = encodeURIComponent(`
+      <svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
+        <rect width="80" height="80" fill="rgba(251,191,36,0.035)"/>
+        <rect x="80" y="80" width="80" height="80" fill="rgba(251,191,36,0.035)"/>
+        <circle cx="40" cy="40" r="18" fill="none" stroke="rgba(251,191,36,0.08)" stroke-width="1"/>
+        <circle cx="120" cy="120" r="18" fill="none" stroke="rgba(251,191,36,0.08)" stroke-width="1"/>
+      </svg>
+    `);
+    return `
+      radial-gradient(circle at 85% 15%, rgba(251, 191, 36, 0.22), transparent 45%),
+      radial-gradient(circle at 15% 85%, rgba(217, 119, 6, 0.18), transparent 50%),
+      linear-gradient(145deg, rgba(38, 22, 5, 0.94), rgba(11, 7, 3, 0.98)),
+      url("data:image/svg+xml,${svgPattern}")
+    `;
   }
 
   function injectStyles() {
@@ -2283,16 +2307,23 @@ function updatePresenceCountsFromState(stateObj) {
         accent-color: #fbbf24;
         cursor: pointer;
       }
-      #adminCrownTimeInput {
+      #adminCrownTimeInput,
+      #adminCrownEndInput {
         margin-left: 8px;
         padding: 6px 10px;
-        width: 150px;
         border: 1px solid rgba(251, 191, 36, 0.55);
         border-radius: 6px;
         background: #0d0a04;
         color: #f5f5f4;
         font-size: 13px;
         vertical-align: middle;
+      }
+      #adminCrownTimeInput {
+        width: 145px;
+      }
+      #adminCrownEndInput {
+        width: 185px;
+        color-scheme: dark;
       }
       #adminCrownTimeInput::placeholder {
         color: rgba(245, 245, 244, 0.5);
@@ -2357,11 +2388,11 @@ function updatePresenceCountsFromState(stateObj) {
         padding: 22px 24px;
         border-radius: 16px;
         border: 1px solid rgba(251, 191, 36, 0.72);
-        background-color: #090603;
+        background-color: #0d0803;
         background-image: ${getBannerBgRule()};
-        background-size: cover;
-        background-position: center;
-        background-repeat: no-repeat;
+        background-size: cover, cover, cover, 160px 160px;
+        background-position: center, center, center, top left;
+        background-repeat: no-repeat, no-repeat, no-repeat, repeat;
         box-shadow: 0 14px 34px rgba(0, 0, 0, 0.58);
         color: #f5f5f4;
         opacity: 1 !important;
@@ -2591,21 +2622,27 @@ function updatePresenceCountsFromState(stateObj) {
     return [...new Set(list)];
   }
 
-  function extractStartAndEndTimes() {
+  function extractCrownStartAndEndTimes() {
     let startTime = "";
-    let endTime = "";
+    const crownEndEl = document.getElementById("adminCrownEndInput");
+    const endTime = crownEndEl ? String(crownEndEl.value || "").trim() : "";
+
     const fields = Array.from(document.querySelectorAll("input, select"));
     for (const f of fields) {
-      if (f.id === "adminCrownTimeInput") continue;
+      if (
+        f.id === "adminCrownTimeInput" ||
+        f.id === "adminCrownEndInput" ||
+        f.id === "atour-end"
+      ) {
+        continue;
+      }
       const metaStr = `${f.id || ""} ${f.name || ""} ${f.placeholder || ""} ${f.getAttribute("aria-label") || ""}`.toLowerCase();
       const val = String(f.value || "").trim();
       if (!val) continue;
-      if (!startTime && /start|boshlan|boshlash|begin|from/i.test(metaStr)) startTime = val;
-      else if (!endTime && /end|tugash|tugay|finish|until|to\b|atour-end/i.test(metaStr)) endTime = val;
-    }
-    const endEl = document.getElementById("atour-end");
-    if (!endTime && endEl && String(endEl.value || "").trim()) {
-      endTime = String(endEl.value || "").trim();
+      if (!startTime && /start|boshlan|boshlash|begin|from/i.test(metaStr)) {
+        startTime = val;
+        break;
+      }
     }
     return { startTime, endTime };
   }
@@ -2613,7 +2650,7 @@ function updatePresenceCountsFromState(stateObj) {
   function getTourTitle() {
     const inputs = Array.from(document.querySelectorAll("input[type='text'], input:not([type])"));
     for (const inp of inputs) {
-      if (inp.id === "adminCrownTimeInput") continue;
+      if (inp.id === "adminCrownTimeInput" || inp.id === "adminCrownEndInput") continue;
       const ph = String(inp.placeholder || "").toLowerCase();
       const val = String(inp.value || "").trim();
       if (val && (/turnir|nom|title|name/i.test(ph) || inp.closest("#atour-end")?.parentElement)) {
@@ -2758,8 +2795,8 @@ function updatePresenceCountsFromState(stateObj) {
     const tableNames = standings.map((s) => s.name);
     const tourName = (meta && meta.title) || "Toj Turniri";
     const tcVal = formatTcLabel((meta && meta.timeControl) || crown.timeControl || getActiveTimeControl());
-    const startVal = (meta && meta.startTime) || "Belgilanmagan";
-    const endVal = (meta && meta.endTime) || "Belgilanmagan";
+    const startVal = formatDateTimeNice(meta && meta.startTime);
+    const endVal = formatDateTimeNice(meta && meta.endTime);
 
     const tojdorRaw = crown.champion || (meta && meta.tojdor) || tableNames[0] || "Aniqlanmoqda";
     const tojdorNick = showName(tojdorRaw) || "Aniqlanmoqda";
@@ -2888,6 +2925,16 @@ function updatePresenceCountsFromState(stateObj) {
       const saved = readCrown();
       if (saved.timeControl) tcInput.value = saved.timeControl;
       lbl.insertAdjacentElement("afterend", tcInput);
+
+      const crownEndInput = document.createElement("input");
+      crownEndInput.type = "datetime-local";
+      crownEndInput.id = "adminCrownEndInput";
+      crownEndInput.title = "Toj turniri tugash vaqti";
+      const savedMeta = readCrownTourMeta();
+      if (savedMeta && savedMeta.endTime) {
+        crownEndInput.value = savedMeta.endTime;
+      }
+      tcInput.insertAdjacentElement("afterend", crownEndInput);
     }
 
     const cbs = Array.from(document.querySelectorAll('input[type="checkbox"]')).filter(
@@ -2934,40 +2981,47 @@ function updatePresenceCountsFromState(stateObj) {
     );
     if (addBtn && addBtn.dataset.synergyInstantAdd !== "1") {
       addBtn.dataset.synergyInstantAdd = "1";
-      addBtn.addEventListener("click", () => {
-        try {
-          const chk = document.getElementById("adminCrownCheckbox");
-          if (!chk || !chk.checked) return;
+      addBtn.addEventListener(
+        "click",
+        (e) => {
+          try {
+            const chk = document.getElementById("adminCrownCheckbox");
+            if (!chk || !chk.checked) return;
 
-          const tcInput = document.getElementById("adminCrownTimeInput");
-          const cur = readCrown();
-          const first = getFirstPlacePlayer();
-          const nextTc = (tcInput && String(tcInput.value || "").trim()) || cur.timeControl || getActiveTimeControl();
-          const { startTime, endTime } = extractStartAndEndTimes();
-          const checkedChallengers = collectCheckedChallengers();
-          const tojdorNick = (first && first.name) || cur.champion || "";
+            e.preventDefault();
+            e.stopImmediatePropagation();
 
-          writeCrownTourMeta({
-            active: true,
-            title: getTourTitle(),
-            timeControl: nextTc,
-            startTime,
-            endTime,
-            tojdor: tojdorNick,
-            challengers: checkedChallengers,
-            updatedAt: Date.now()
-          });
+            const tcInput = document.getElementById("adminCrownTimeInput");
+            const cur = readCrown();
+            const first = getFirstPlacePlayer();
+            const nextTc = (tcInput && String(tcInput.value || "").trim()) || cur.timeControl || getActiveTimeControl();
+            const { startTime, endTime } = extractCrownStartAndEndTimes();
+            const checkedChallengers = collectCheckedChallengers();
+            const tojdorNick = (first && first.name) || cur.champion || "";
 
-          writeCrown({
-            champion: first && first.cleanName ? first.cleanName : cur.champion,
-            timeControl: nextTc
-          });
+            writeCrownTourMeta({
+              active: true,
+              title: getTourTitle(),
+              timeControl: nextTc,
+              startTime,
+              endTime,
+              tojdor: tojdorNick,
+              challengers: checkedChallengers,
+              updatedAt: Date.now()
+            });
 
-          chk.checked = false;
-          lastBannerHtml = "";
-          runInstantLock();
-        } catch (_) {}
-      });
+            writeCrown({
+              champion: first && first.cleanName ? first.cleanName : cur.champion,
+              timeControl: nextTc
+            });
+
+            chk.checked = false;
+            lastBannerHtml = "";
+            runInstantLock();
+          } catch (_) {}
+        },
+        true
+      );
     }
 
     const saveBtn = Array.from(document.querySelectorAll("button")).find((b) =>
