@@ -2022,20 +2022,62 @@ function updatePresenceCountsFromState(stateObj) {
   const CROWN_MATCHES_KEY = "synergyCrownAutoMatches_v1";
   const CROWN_PREDICTIONS_KEY = "synergyCrownPredictions_v1";
   const VOTER_ID_KEY = "synergyVoterFingerprint_v1";
-  const STYLE_ID = "synergyInstantLockStyle";
-  const BANNER_ID = "synergyCrownPromoBanner";
-  const SUPABASE_TABLE = "tournament_champion_state";
 
-  // Tashqi rasm fayli ishlatilmaydi; banner foni sof CSS + SVG orqali chiziladi.
+  const PLAY_HUB_KEY = "synergyPlayHubState_v3";
+  const PLAY_RATINGS_KEY = "synergyPlayRDBZ_v3";
+  const PLAY_SELF_ID_KEY = "synergyPlaySelfId_v3";
+  const SETTINGS_KEY = "synergyHubSettings_v1";
+
+  const SUPABASE_TABLE = "tournament_champion_state";
+  const STYLE_ID = "synergyAllInOneStyleV1";
+  const BANNER_ID = "synergyCrownPromoBanner";
+  const PLAY_SECTION_ID = "synergyPlaySection";
+  const SETTINGS_SECTION_ID = "synergySettingsSection";
+  const INVITE_TOAST_ID = "synergyInviteToastContainer";
+  const PROFILE_INVITE_ID = "synergyProfileChallengeBox";
+  const PROFILE_QUICKBAR_ID = "synergyProfileQuickBar";
+
   const CROWN_BANNER_IMAGE_URL = "";
 
+  const TIME_CONTROLS = [
+    { code: "10+0", label: "Rapid 10 min", sub: "10+0" },
+    { code: "15+10", label: "Rapid 15+10", sub: "15+10" },
+    { code: "5+0", label: "Blitz 5 min", sub: "5+0" },
+    { code: "3+2", label: "Blitz 3+2", sub: "3+2" }
+  ];
+
+  const INITIAL_BOARD = [
+    ["r", "n", "b", "q", "k", "b", "n", "r"],
+    ["p", "p", "p", "p", "p", "p", "p", "p"],
+    ["", "", "", "", "", "", "", ""],
+    ["", "", "", "", "", "", "", ""],
+    ["", "", "", "", "", "", "", ""],
+    ["", "", "", "", "", "", "", ""],
+    ["P", "P", "P", "P", "P", "P", "P", "P"],
+    ["R", "N", "B", "Q", "K", "B", "N", "R"]
+  ];
+
   const mem = {};
-  let isLocking = false;
+  let isSyncingDom = false;
+  let rafScheduled = false;
+  let debounceTimer = null;
   let globalObserver = null;
-  let cloudPullStarted = false;
   let lastBannerHtml = "";
   let lastProfileHtml = "";
+  let lastPlaySig = "";
   let lastAdminBindAt = 0;
+  let lastCloudPushAt = 0;
+  let lastCloudPullAt = 0;
+
+  let selectedTc = "10+0";
+  let searchStatus = "idle";
+  let searchTimer = null;
+  let clockInterval = null;
+  let cloudSyncTimer = null;
+  let selectedSquare = null;
+  let legalTargets = [];
+  let settingsOpen = false;
+  let activeSettingsTab = "all";
 
   function getVal(k) {
     try {
@@ -2050,6 +2092,40 @@ function updatePresenceCountsFromState(stateObj) {
       window.localStorage.setItem(k, v);
     } catch (_) {}
     mem[k] = v;
+  }
+
+  function readJson(k, fallback) {
+    try {
+      const raw = getVal(k);
+      if (!raw) return fallback;
+      const p = JSON.parse(raw);
+      return p ?? fallback;
+    } catch (_) {
+      return fallback;
+    }
+  }
+
+  function writeJson(k, val) {
+    setVal(k, JSON.stringify(val));
+  }
+
+  function getSettings() {
+    const s = readJson(SETTINGS_KEY, {});
+    return {
+      lightUi: Boolean(s.lightUi),
+      sidebarCollapsed: Boolean(s.sidebarCollapsed),
+      showHints: s.showHints !== false,
+      showCoords: s.showCoords !== false,
+      hiddenNavItems: Array.isArray(s.hiddenNavItems) ? s.hiddenNavItems : []
+    };
+  }
+
+  function writeSettings(next) {
+    const cur = getSettings();
+    const merged = { ...cur, ...next };
+    writeJson(SETTINGS_KEY, merged);
+    lastPlaySig = "";
+    scheduleRunAll(true);
   }
 
   function getVoterId() {
@@ -2068,6 +2144,15 @@ function updatePresenceCountsFromState(stateObj) {
       if (window._supabase && typeof window._supabase.from === "function") return window._supabase;
     } catch (_) {}
     return null;
+  }
+
+  function slugify(s) {
+    return (
+      String(s || "")
+        .toLowerCase()
+        .replace(/[^a-z0-9_]+/g, "_")
+        .replace(/^_+|_+$/g, "") || "player"
+    );
   }
 
   function normName(txt) {
@@ -2091,12 +2176,128 @@ function updatePresenceCountsFromState(stateObj) {
       .trim();
   }
 
+  function cleanNickText(raw) {
+    return String(raw || "")
+      .replace(/👑|🏆|⚔️|🟢|●/g, "")
+      .replace(/\b(online|onlayn|profil|profile|reyting|rating|rd|bz|matchga taklif etish)\b/gi, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 28);
+  }
+
   function escapeHtml(str) {
     return String(str || "")
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
+  }
+
+  function detectCurrentUserNick() {
+    const candidates = document.querySelectorAll(
+      "[data-user], [data-username], .user-nick, .current-user, .my-nick, header a, nav a"
+    );
+    for (const el of candidates) {
+      if (
+        el.closest(
+          `#${BANNER_ID}, #${PLAY_SECTION_ID}, #${SETTINGS_SECTION_ID}, #${INVITE_TOAST_ID}, #${PROFILE_INVITE_ID}, #${PROFILE_QUICKBAR_ID}`
+        )
+      ) {
+        continue;
+      }
+      const attr = el.getAttribute("data-user") || el.getAttribute("data-username");
+      if (attr && cleanNickText(attr)) return cleanNickText(attr);
+      const txt = (el.textContent || "").trim();
+      if (
+        /^@?[A-Za-z0-9_.-]{2,24}$/.test(txt) &&
+        !/home|bosh|admin|login|kirish|chiqish|turnir|reyting|sozlamalar/i.test(txt)
+      ) {
+        return cleanNickText(txt.replace(/^@/, ""));
+      }
+    }
+    return "";
+  }
+
+  function getSelfPlayer() {
+    let saved = readJson(PLAY_SELF_ID_KEY, null);
+    const detected = detectCurrentUserNick();
+    if (detected) {
+      if (!saved || saved.nick !== detected) {
+        saved = { id: slugify(detected), nick: detected };
+        writeJson(PLAY_SELF_ID_KEY, saved);
+      }
+      return saved;
+    }
+    if (!saved || !saved.nick) {
+      saved = { id: "synergy_o7", nick: "Synergy_o7" };
+      writeJson(PLAY_SELF_ID_KEY, saved);
+    }
+    return saved;
+  }
+
+  function getPlayerRDBZ(nick, tc) {
+    const all = readJson(PLAY_RATINGS_KEY, {});
+    const key = `${slugify(nick)}__${tc || selectedTc}`;
+    const entry = all[key];
+    if (entry && typeof entry === "object") {
+      return {
+        rd: typeof entry.rd === "number" ? entry.rd : 1200,
+        bz: typeof entry.bz === "number" ? entry.bz : 0
+      };
+    }
+    return { rd: 1200, bz: 0 };
+  }
+
+  function applyRDBZUpdate(winnerNick, loserNick, tc, isDraw) {
+    const all = readJson(PLAY_RATINGS_KEY, {});
+    const wKey = `${slugify(winnerNick)}__${tc}`;
+    const lKey = `${slugify(loserNick)}__${tc}`;
+
+    const wCur =
+      all[wKey] && typeof all[wKey] === "object"
+        ? { rd: Number(all[wKey].rd) || 1200, bz: Number(all[wKey].bz) || 0 }
+        : { rd: 1200, bz: 0 };
+    const lCur =
+      all[lKey] && typeof all[lKey] === "object"
+        ? { rd: Number(all[lKey].rd) || 1200, bz: Number(all[lKey].bz) || 0 }
+        : { rd: 1200, bz: 0 };
+
+    const expW = 1 / (1 + Math.pow(10, (lCur.rd - wCur.rd) / 400));
+    const expL = 1 - expW;
+    const k = 24;
+
+    const scoreW = isDraw ? 0.5 : 1;
+    const scoreL = isDraw ? 0.5 : 0;
+
+    const deltaW = Math.round(k * (scoreW - expW));
+    const deltaL = Math.round(k * (scoreL - expL));
+
+    const nextWRd = Math.max(100, wCur.rd + deltaW);
+    const nextLRd = Math.max(100, lCur.rd + deltaL);
+
+    const bzGainW = isDraw ? 2 : Math.max(5, 10 + Math.max(0, deltaW));
+    const bzGainL = isDraw ? 2 : 3;
+
+    const nextWBz = wCur.bz + bzGainW;
+    const nextLBz = lCur.bz + bzGainL;
+
+    all[wKey] = { rd: nextWRd, bz: nextWBz };
+    all[lKey] = { rd: nextLRd, bz: nextLBz };
+    writeJson(PLAY_RATINGS_KEY, all);
+
+    return {
+      winner: winnerNick,
+      loser: loserNick,
+      isDraw: Boolean(isDraw),
+      winnerRd: nextWRd,
+      loserRd: nextLRd,
+      winnerRdDelta: nextWRd - wCur.rd,
+      loserRdDelta: nextLRd - lCur.rd,
+      winnerBz: nextWBz,
+      loserBz: nextLBz,
+      winnerBzDelta: bzGainW,
+      loserBzDelta: bzGainL
+    };
   }
 
   function parseDateAny(raw) {
@@ -2158,66 +2359,47 @@ function updatePresenceCountsFromState(stateObj) {
   }
 
   function readCrown() {
-    try {
-      const d = JSON.parse(getVal(CROWN_KEY) || "{}");
-      return {
-        champion: typeof d.champion === "string" ? d.champion : "",
-        timeControl: typeof d.timeControl === "string" ? d.timeControl : ""
-      };
-    } catch (_) {
-      return { champion: "", timeControl: "" };
-    }
+    const d = readJson(CROWN_KEY, {});
+    return {
+      champion: typeof d.champion === "string" ? d.champion : "",
+      timeControl: typeof d.timeControl === "string" ? d.timeControl : ""
+    };
   }
 
   function writeCrown(data) {
-    setVal(
-      CROWN_KEY,
-      JSON.stringify({
-        champion: data.champion || "",
-        timeControl: data.timeControl || ""
-      })
-    );
+    writeJson(CROWN_KEY, {
+      champion: data.champion || "",
+      timeControl: data.timeControl || ""
+    });
     pushToCloud();
   }
 
   function readCrownTourMeta() {
-    try {
-      const raw = JSON.parse(getVal(CROWN_TOUR_META_KEY) || "null");
-      return raw && typeof raw === "object" ? raw : null;
-    } catch (_) {
-      return null;
-    }
+    const raw = readJson(CROWN_TOUR_META_KEY, null);
+    return raw && typeof raw === "object" ? raw : null;
   }
 
   function writeCrownTourMeta(meta) {
-    setVal(CROWN_TOUR_META_KEY, JSON.stringify(meta || {}));
+    writeJson(CROWN_TOUR_META_KEY, meta || {});
     pushToCloud();
   }
 
   function readAutoMatches() {
-    try {
-      const raw = JSON.parse(getVal(CROWN_MATCHES_KEY) || "{}");
-      return raw && typeof raw === "object" ? raw : {};
-    } catch (_) {
-      return {};
-    }
+    const raw = readJson(CROWN_MATCHES_KEY, {});
+    return raw && typeof raw === "object" ? raw : {};
   }
 
   function writeAutoMatches(obj) {
-    setVal(CROWN_MATCHES_KEY, JSON.stringify(obj || {}));
+    writeJson(CROWN_MATCHES_KEY, obj || {});
   }
 
   function readPredictions() {
-    try {
-      const raw = JSON.parse(getVal(CROWN_PREDICTIONS_KEY) || "{}");
-      return raw && typeof raw === "object" ? raw : {};
-    } catch (_) {
-      return {};
-    }
+    const raw = readJson(CROWN_PREDICTIONS_KEY, {});
+    return raw && typeof raw === "object" ? raw : {};
   }
 
   function writePredictions(obj) {
-    setVal(CROWN_PREDICTIONS_KEY, JSON.stringify(obj || {}));
+    writeJson(CROWN_PREDICTIONS_KEY, obj || {});
     pushToCloud();
   }
 
@@ -2231,7 +2413,7 @@ function updatePresenceCountsFromState(stateObj) {
     all[matchId] = entry;
     writePredictions(all);
     lastBannerHtml = "";
-    runInstantLock();
+    scheduleRunAll(true);
   }
 
   function getMatchVoteStats(matchId) {
@@ -2240,9 +2422,9 @@ function updatePresenceCountsFromState(stateObj) {
     const entry = all[matchId] && typeof all[matchId] === "object" ? all[matchId] : { votes: {} };
     const votes = entry.votes && typeof entry.votes === "object" ? entry.votes : {};
 
-    let p1 = 0;
-    let draw = 0;
-    let p2 = 0;
+    let p1 = 0,
+      draw = 0,
+      p2 = 0;
     Object.values(votes).forEach((v) => {
       if (v === "p1") p1 += 1;
       else if (v === "draw") draw += 1;
@@ -2254,16 +2436,7 @@ function updatePresenceCountsFromState(stateObj) {
     const drawPct = total ? Math.round((draw / total) * 100) : 0;
     const p2Pct = total ? Math.max(0, 100 - p1Pct - drawPct) : 0;
 
-    return {
-      p1,
-      draw,
-      p2,
-      total,
-      p1Pct,
-      drawPct,
-      p2Pct,
-      myVote: votes[voterId] || ""
-    };
+    return { p1, draw, p2, total, p1Pct, drawPct, p2Pct, myVote: votes[voterId] || "" };
   }
 
   function readCurrentChampion() {
@@ -2276,117 +2449,207 @@ function updatePresenceCountsFromState(stateObj) {
   }
 
   function readChampHistory() {
-    try {
-      const raw = JSON.parse(getVal(CHAMP_HISTORY_KEY) || "{}");
-      return raw && typeof raw === "object" ? raw : {};
-    } catch (_) {
-      return {};
-    }
+    const raw = readJson(CHAMP_HISTORY_KEY, {});
+    return raw && typeof raw === "object" ? raw : {};
   }
 
   function writeChampHistory(hist) {
-    setVal(CHAMP_HISTORY_KEY, JSON.stringify(hist || {}));
+    writeJson(CHAMP_HISTORY_KEY, hist || {});
     pushToCloud();
   }
 
   function readPendingChamp() {
-    try {
-      const raw = getVal(PENDING_CHAMP_KEY);
-      if (!raw) return null;
-      const p = JSON.parse(raw);
-      return p && typeof p === "object" ? p : null;
-    } catch (_) {
-      return null;
-    }
+    const raw = readJson(PENDING_CHAMP_KEY, null);
+    return raw && typeof raw === "object" ? raw : null;
   }
 
   function writePendingChamp(p) {
-    if (!p) {
-      setVal(PENDING_CHAMP_KEY, "");
-    } else {
-      setVal(PENDING_CHAMP_KEY, JSON.stringify(p));
-    }
+    if (!p) setVal(PENDING_CHAMP_KEY, "");
+    else writeJson(PENDING_CHAMP_KEY, p);
   }
 
-  async function pullFromCloudOnce() {
-    if (cloudPullStarted) return;
-    const sb = getSupabaseClient();
-    if (!sb) return;
-    cloudPullStarted = true;
-    try {
-      const { data, error } = await sb
-        .from(SUPABASE_TABLE)
-        .select("classic_crown, champion_history")
-        .eq("id", "global")
-        .maybeSingle();
-      if (error || !data) return;
-
-      if (data.classic_crown && typeof data.classic_crown === "object") {
-        const cur = readCrown();
-        setVal(
-          CROWN_KEY,
-          JSON.stringify({
-            champion:
-              typeof data.classic_crown.champion === "string" && data.classic_crown.champion
-                ? data.classic_crown.champion
-                : cur.champion,
-            timeControl:
-              typeof data.classic_crown.timeControl === "string" && data.classic_crown.timeControl
-                ? data.classic_crown.timeControl
-                : cur.timeControl
-          })
-        );
-        if (typeof data.classic_crown.currentChampion === "string" && data.classic_crown.currentChampion) {
-          setVal(CURRENT_CHAMP_KEY, normName(data.classic_crown.currentChampion));
-        }
-        if (data.classic_crown.crownTourMeta && typeof data.classic_crown.crownTourMeta === "object") {
-          setVal(CROWN_TOUR_META_KEY, JSON.stringify(data.classic_crown.crownTourMeta));
-        }
-        if (data.classic_crown.predictions && typeof data.classic_crown.predictions === "object") {
-          const localPreds = readPredictions();
-          const merged = { ...data.classic_crown.predictions };
-          Object.keys(localPreds).forEach((mId) => {
-            merged[mId] = {
-              votes: {
-                ...(merged[mId]?.votes || {}),
-                ...(localPreds[mId]?.votes || {})
-              }
-            };
-          });
-          setVal(CROWN_PREDICTIONS_KEY, JSON.stringify(merged));
-        }
-      }
-      if (data.champion_history && typeof data.champion_history === "object") {
-        setVal(CHAMP_HISTORY_KEY, JSON.stringify(data.champion_history));
-      }
-      lastBannerHtml = "";
-      runInstantLock();
-    } catch (_) {}
+  function defaultHubState() {
+    return { queue: [], invites: [], gamesByPlayer: {}, updatedAt: Date.now() };
   }
 
-  async function pushToCloud() {
+  function readHubState() {
+    const cur = readJson(PLAY_HUB_KEY, null);
+    if (!cur || typeof cur !== "object") return defaultHubState();
+    return {
+      queue: Array.isArray(cur.queue) ? cur.queue : [],
+      invites: Array.isArray(cur.invites) ? cur.invites : [],
+      gamesByPlayer: cur.gamesByPlayer && typeof cur.gamesByPlayer === "object" ? cur.gamesByPlayer : {},
+      updatedAt: typeof cur.updatedAt === "number" ? cur.updatedAt : Date.now()
+    };
+  }
+
+  function writeHubState(nextState, skipCloud = false) {
+    const normalized = {
+      queue: Array.isArray(nextState.queue) ? nextState.queue : [],
+      invites: Array.isArray(nextState.invites) ? nextState.invites : [],
+      gamesByPlayer:
+        nextState.gamesByPlayer && typeof nextState.gamesByPlayer === "object" ? nextState.gamesByPlayer : {},
+      updatedAt: Date.now()
+    };
+    writeJson(PLAY_HUB_KEY, normalized);
+    if (!skipCloud) pushToCloud();
+  }
+
+  function pullFromCloudOnce() {
     const sb = getSupabaseClient();
     if (!sb) return;
-    try {
-      const crown = readCrown();
-      const hist = readChampHistory();
-      const meta = readCrownTourMeta();
-      const predictions = readPredictions();
-      await sb.from(SUPABASE_TABLE).upsert(
+    const now = Date.now();
+    if (now - lastCloudPullAt < 2500) return;
+    lastCloudPullAt = now;
+
+    sb.from(SUPABASE_TABLE)
+      .select("classic_crown, champion_history")
+      .eq("id", "global")
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (error || !data) return;
+        let changed = false;
+
+        if (data.classic_crown && typeof data.classic_crown === "object") {
+          const cur = readCrown();
+          const nextChamp =
+            typeof data.classic_crown.champion === "string" && data.classic_crown.champion
+              ? data.classic_crown.champion
+              : cur.champion;
+          const nextTc =
+            typeof data.classic_crown.timeControl === "string" && data.classic_crown.timeControl
+              ? data.classic_crown.timeControl
+              : cur.timeControl;
+          if (nextChamp !== cur.champion || nextTc !== cur.timeControl) {
+            setVal(CROWN_KEY, JSON.stringify({ champion: nextChamp, timeControl: nextTc }));
+            changed = true;
+          }
+          if (typeof data.classic_crown.currentChampion === "string" && data.classic_crown.currentChampion) {
+            const nc = normName(data.classic_crown.currentChampion);
+            if (nc !== readCurrentChampion()) {
+              setVal(CURRENT_CHAMP_KEY, nc);
+              changed = true;
+            }
+          }
+          if (data.classic_crown.crownTourMeta && typeof data.classic_crown.crownTourMeta === "object") {
+            const nextMetaStr = JSON.stringify(data.classic_crown.crownTourMeta);
+            if (nextMetaStr !== getVal(CROWN_TOUR_META_KEY)) {
+              setVal(CROWN_TOUR_META_KEY, nextMetaStr);
+              changed = true;
+            }
+          }
+          if (data.classic_crown.playHub && typeof data.classic_crown.playHub === "object") {
+            const localHub = readHubState();
+            if (
+              typeof data.classic_crown.playHub.updatedAt === "number" &&
+              data.classic_crown.playHub.updatedAt > (localHub.updatedAt || 0)
+            ) {
+              writeJson(PLAY_HUB_KEY, data.classic_crown.playHub);
+              changed = true;
+            }
+          }
+        }
+
+        if (data.champion_history && typeof data.champion_history === "object") {
+          const nextHistStr = JSON.stringify(data.champion_history);
+          if (nextHistStr !== getVal(CHAMP_HISTORY_KEY)) {
+            setVal(CHAMP_HISTORY_KEY, nextHistStr);
+            changed = true;
+          }
+        }
+
+        if (changed) {
+          lastBannerHtml = "";
+          lastPlaySig = "";
+          scheduleRunAll(true);
+        }
+      })
+      .catch(() => {});
+  }
+
+  function pushToCloud() {
+    const sb = getSupabaseClient();
+    if (!sb) return;
+    const now = Date.now();
+    if (now - lastCloudPushAt < 450) return;
+    lastCloudPushAt = now;
+
+    const crown = readCrown();
+    const hist = readChampHistory();
+    const meta = readCrownTourMeta();
+    const predictions = readPredictions();
+    const playHub = readHubState();
+
+    sb.from(SUPABASE_TABLE)
+      .upsert(
         {
           id: "global",
           classic_crown: {
             ...crown,
             currentChampion: readCurrentChampion(),
             crownTourMeta: meta,
-            predictions
+            predictions,
+            playHub
           },
           champion_history: hist,
           updated_at: new Date().toISOString()
         },
         { onConflict: "id" }
-      );
-    } catch (_) {}
+      )
+      .catch(() => {});
+  }
+
+  function createPieceSvg(piece) {
+    if (!piece) return "";
+    const isWhite = piece === piece.toUpperCase();
+    const kind = piece.toLowerCase();
+
+    const fill = isWhite ? "#fffbeb" : "#1c1917";
+    const stroke = isWhite ? "#1c1917" : "#fbbf24";
+    const accent = isWhite ? "#d97706" : "#fbbf24";
+
+    const paths = {
+      p: `
+        <circle cx="32" cy="20" r="8.5" fill="${fill}" stroke="${stroke}" stroke-width="2.4"/>
+        <path d="M22 33 C25 29, 39 29, 42 33 L45 47 L19 47 Z" fill="${fill}" stroke="${stroke}" stroke-width="2.4" stroke-linejoin="round"/>
+        <rect x="15" y="47" width="34" height="6" rx="2.5" fill="${fill}" stroke="${stroke}" stroke-width="2.2"/>
+      `,
+      r: `
+        <path d="M18 15 H24 V20 H29 V15 H35 V20 H40 V15 H46 V25 L41 29 V47 H23 V29 L18 25 Z" fill="${fill}" stroke="${stroke}" stroke-width="2.4" stroke-linejoin="round"/>
+        <rect x="15" y="47" width="34" height="6" rx="2.5" fill="${fill}" stroke="${stroke}" stroke-width="2.2"/>
+      `,
+      n: `
+        <path d="M21 47 L24 33 C21 31, 18 28, 20 22 C22 17, 29 14, 34 12 L37 16 L45 22 L42 28 L35 28 C34 33, 38 39, 43 47 Z" fill="${fill}" stroke="${stroke}" stroke-width="2.4" stroke-linejoin="round"/>
+        <circle cx="27" cy="20" r="2" fill="${accent}"/>
+        <rect x="15" y="47" width="34" height="6" rx="2.5" fill="${fill}" stroke="${stroke}" stroke-width="2.2"/>
+      `,
+      b: `
+        <path d="M32 10 C37 16, 42 23, 41 31 C40 37, 36 42, 39 47 H25 C28 42, 24 37, 23 31 C22 23, 27 16, 32 10 Z" fill="${fill}" stroke="${stroke}" stroke-width="2.4" stroke-linejoin="round"/>
+        <path d="M28 24 L36 32 M36 24 L28 32" stroke="${accent}" stroke-width="2" stroke-linecap="round"/>
+        <rect x="15" y="47" width="34" height="6" rx="2.5" fill="${fill}" stroke="${stroke}" stroke-width="2.2"/>
+      `,
+      q: `
+        <path d="M15 21 L23 33 L28 17 L32 32 L36 17 L41 33 L49 21 L44 47 H20 Z" fill="${fill}" stroke="${stroke}" stroke-width="2.4" stroke-linejoin="round"/>
+        <circle cx="15" cy="18" r="2.6" fill="${accent}"/>
+        <circle cx="28" cy="14" r="2.6" fill="${accent}"/>
+        <circle cx="36" cy="14" r="2.6" fill="${accent}"/>
+        <circle cx="49" cy="18" r="2.6" fill="${accent}"/>
+        <rect x="15" y="47" width="34" height="6" rx="2.5" fill="${fill}" stroke="${stroke}" stroke-width="2.2"/>
+      `,
+      k: `
+        <path d="M32 9 V18 M27.5 13.5 H36.5" stroke="${accent}" stroke-width="2.8" stroke-linecap="round"/>
+        <path d="M22 24 C22 20, 42 20, 42 24 L39 47 H25 Z" fill="${fill}" stroke="${stroke}" stroke-width="2.4" stroke-linejoin="round"/>
+        <path d="M25 32 H39" stroke="${accent}" stroke-width="2"/>
+        <rect x="15" y="47" width="34" height="6" rx="2.5" fill="${fill}" stroke="${stroke}" stroke-width="2.2"/>
+      `
+    };
+
+    return `
+      <svg class="sp-piece-svg" viewBox="0 0 64 64" aria-hidden="true">
+        <ellipse cx="32" cy="56" rx="17" ry="4" fill="rgba(0,0,0,0.34)"/>
+        ${paths[kind] || ""}
+      </svg>
+    `;
   }
 
   function getBannerBeforeLayerCss() {
@@ -2415,7 +2678,6 @@ function updatePresenceCountsFromState(stateObj) {
         <path d="M0 80 H160 M80 0 V160" stroke="rgba(251,191,36,0.07)" stroke-width="1"/>
         <path d="M22 46 L26 28 L34 38 L40 24 L46 38 L54 28 L58 46 Z" fill="none" stroke="rgba(251,191,36,0.16)" stroke-width="1.2"/>
         <circle cx="120" cy="120" r="22" fill="none" stroke="rgba(245,158,11,0.13)" stroke-width="1"/>
-        <path d="M120 102 L123.5 115.5 L137 119 L123.5 122.5 L120 136 L116.5 122.5 L103 119 L116.5 115.5 Z" fill="rgba(251,191,36,0.14)"/>
       </svg>
     `);
 
@@ -2428,13 +2690,11 @@ function updatePresenceCountsFromState(stateObj) {
       background-color: #140c05;
       background-image:
         radial-gradient(ellipse 75% 55% at 50% 0%, rgba(251, 191, 36, 0.30), rgba(180, 83, 9, 0.12) 55%, transparent 78%),
-        radial-gradient(circle at 12% 88%, rgba(245, 158, 11, 0.20), transparent 46%),
-        radial-gradient(circle at 90% 82%, rgba(217, 119, 6, 0.22), transparent 48%),
         linear-gradient(160deg, rgba(46, 26, 7, 0.92), rgba(20, 12, 5, 0.96) 52%, rgba(10, 7, 3, 0.99)),
         url("data:image/svg+xml,${richPattern}");
-      background-size: cover, cover, cover, cover, 160px 160px;
-      background-position: center, center, center, center, top left;
-      background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, repeat;
+      background-size: cover, cover, 160px 160px;
+      background-position: center, center, top left;
+      background-repeat: no-repeat, no-repeat, repeat;
     `;
   }
 
@@ -2445,19 +2705,41 @@ function updatePresenceCountsFromState(stateObj) {
       st.id = STYLE_ID;
       (document.head || document.documentElement).appendChild(st);
     }
-    const nextCss = `
+
+    const settings = getSettings();
+    const lightUiCss = settings.lightUi
+      ? `
+        #${PLAY_SECTION_ID}, #${SETTINGS_SECTION_ID}, #synergyProfileChampHistory {
+          background: linear-gradient(160deg, #faf6ee, #efe6d5) !important;
+          color: #1c1917 !important;
+          border-color: rgba(180, 83, 9, 0.45) !important;
+        }
+        .sp-game-side, .sp-online-panel, .sp-clock-pill, .sp-tc-btn {
+          background: rgba(255, 255, 255, 0.85) !important;
+          color: #1c1917 !important;
+        }
+      `
+      : "";
+
+    const collapseCss = settings.sidebarCollapsed
+      ? `
+        aside, nav, .sidebar, .side-nav {
+          max-width: 72px !important;
+          overflow: hidden !important;
+        }
+      `
+      : "";
+
+    const css = `
+      ${lightUiCss}
+      ${collapseCss}
+
       .synergy-count-locked {
         display: inline-flex !important;
         align-items: center !important;
         gap: 8px !important;
         vertical-align: middle !important;
         position: static !important;
-        top: auto !important;
-        left: auto !important;
-        right: auto !important;
-        bottom: auto !important;
-        margin-top: 0 !important;
-        margin-bottom: 0 !important;
         transform: none !important;
         transition: none !important;
         animation: none !important;
@@ -2466,10 +2748,6 @@ function updatePresenceCountsFromState(stateObj) {
         display: inline-block !important;
         vertical-align: middle !important;
         position: static !important;
-        top: auto !important;
-        bottom: auto !important;
-        margin-top: 0 !important;
-        margin-bottom: 0 !important;
         transform: none !important;
         transition: none !important;
         animation: none !important;
@@ -2486,23 +2764,13 @@ function updatePresenceCountsFromState(stateObj) {
         color: #fbbf24;
         font-weight: 700;
         font-size: 13px;
-        vertical-align: middle !important;
-        cursor: pointer;
         white-space: nowrap !important;
-        flex-shrink: 0;
-        position: static !important;
-        top: auto !important;
-        bottom: auto !important;
-        transform: none !important;
-        transition: none !important;
-        animation: none !important;
       }
       #adminCrownInline input[type="checkbox"] {
         width: 15px;
         height: 15px;
         margin: 0;
         accent-color: #fbbf24;
-        cursor: pointer;
       }
       #adminCrownTimeInput {
         display: inline-block !important;
@@ -2514,17 +2782,6 @@ function updatePresenceCountsFromState(stateObj) {
         background: #0d0a04;
         color: #f5f5f4;
         font-size: 13px;
-        vertical-align: middle !important;
-        flex-shrink: 0;
-        position: static !important;
-        top: auto !important;
-        bottom: auto !important;
-        transform: none !important;
-        transition: none !important;
-        animation: none !important;
-      }
-      #adminCrownTimeInput::placeholder {
-        color: rgba(245, 245, 244, 0.5);
       }
       .admin-players-collapsed > :not(.admin-players-toggle) {
         display: none !important;
@@ -2556,29 +2813,16 @@ function updatePresenceCountsFromState(stateObj) {
         color: #fbbf24;
         font-size: 11px;
         font-weight: 700;
-        line-height: 1.2;
-        vertical-align: middle;
-        opacity: 1 !important;
-        visibility: visible !important;
-        transition: none !important;
-        animation: none !important;
         pointer-events: none;
-        user-select: none;
       }
       .synergy-crown-badge {
         display: inline-flex !important;
         align-items: center;
         margin-left: 6px;
         font-size: 14px;
-        line-height: 1;
-        vertical-align: middle;
-        opacity: 1 !important;
-        visibility: visible !important;
-        transition: none !important;
-        animation: none !important;
         pointer-events: none;
-        user-select: none;
       }
+
       #${BANNER_ID} {
         position: relative;
         overflow: hidden;
@@ -2587,14 +2831,8 @@ function updatePresenceCountsFromState(stateObj) {
         border-radius: 18px;
         border: 1px solid rgba(251, 191, 36, 0.85);
         background-color: #140c05;
-        box-shadow:
-          0 18px 42px rgba(0, 0, 0, 0.65),
-          inset 0 1px 0 rgba(254, 243, 199, 0.24);
+        box-shadow: 0 18px 42px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(254, 243, 199, 0.24);
         color: #f5f5f4;
-        opacity: 1 !important;
-        visibility: visible !important;
-        transition: none !important;
-        animation: none !important;
       }
       #${BANNER_ID}::before {
         ${getBannerBeforeLayerCss()}
@@ -2603,14 +2841,8 @@ function updatePresenceCountsFromState(stateObj) {
         position: relative;
         z-index: 1;
       }
-      #${BANNER_ID} img {
-        display: none !important;
-      }
       #${BANNER_ID}.synergy-banner-hidden {
         display: none !important;
-      }
-      #${BANNER_ID}.synergy-banner-visible {
-        display: block !important;
       }
       .synergy-crown-top {
         display: flex;
@@ -2622,25 +2854,9 @@ function updatePresenceCountsFromState(stateObj) {
         margin-bottom: 14px;
         border-bottom: 1px solid rgba(251, 191, 36, 0.36);
       }
-      .synergy-crown-icon-big {
-        font-size: 36px;
-        line-height: 1;
-        filter: drop-shadow(0 4px 12px rgba(251, 191, 36, 0.35));
-      }
-      .synergy-crown-tour-name {
-        margin: 0;
-        font-size: 22px;
-        font-weight: 800;
-        color: #fffbeb;
-        text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
-      }
-      .synergy-crown-time-row {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: center;
-        gap: 8px;
-        margin-top: 4px;
-      }
+      .synergy-crown-icon-big { font-size: 36px; line-height: 1; }
+      .synergy-crown-tour-name { margin: 0; font-size: 22px; font-weight: 800; color: #fffbeb; }
+      .synergy-crown-time-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 4px; }
       .synergy-time-pill {
         padding: 5px 12px;
         border-radius: 8px;
@@ -2660,26 +2876,16 @@ function updatePresenceCountsFromState(stateObj) {
         border-radius: 12px;
         background: rgba(15, 10, 5, 0.80);
         border: 1px solid rgba(251, 191, 36, 0.36);
-        box-shadow: inset 0 1px 0 rgba(251, 191, 36, 0.12);
       }
       .synergy-crown-box-label {
         font-size: 11px;
         font-weight: 700;
         text-transform: uppercase;
-        letter-spacing: 0.04em;
         color: #fbbf24;
         margin-bottom: 6px;
       }
-      .synergy-tojdor-nick {
-        font-size: 16px;
-        font-weight: 800;
-        color: #fffbeb;
-      }
-      .synergy-challengers-list {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-      }
+      .synergy-tojdor-nick { font-size: 16px; font-weight: 800; color: #fffbeb; }
+      .synergy-challengers-list { display: flex; flex-wrap: wrap; gap: 6px; }
       .synergy-challenger-chip {
         display: inline-flex;
         align-items: center;
@@ -2697,7 +2903,6 @@ function updatePresenceCountsFromState(stateObj) {
         border-radius: 12px;
         background: rgba(15, 10, 5, 0.82);
         border: 1px solid rgba(251, 191, 36, 0.36);
-        box-shadow: inset 0 1px 0 rgba(251, 191, 36, 0.12);
       }
       .synergy-pair-card {
         padding: 10px 12px;
@@ -2716,12 +2921,7 @@ function updatePresenceCountsFromState(stateObj) {
         color: #fffbeb;
         margin-bottom: 8px;
       }
-      .synergy-pred-btns {
-        display: grid;
-        grid-template-columns: 1fr auto 1fr;
-        gap: 6px;
-        margin-bottom: 6px;
-      }
+      .synergy-pred-btns { display: grid; grid-template-columns: 1fr auto 1fr; gap: 6px; margin-bottom: 6px; }
       .synergy-pred-btn {
         padding: 6px 8px;
         border-radius: 6px;
@@ -2731,44 +2931,260 @@ function updatePresenceCountsFromState(stateObj) {
         font-size: 11px;
         font-weight: 700;
         cursor: pointer;
-        text-align: center;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
       }
-      .synergy-pred-btn:hover {
-        border-color: #fbbf24;
-        background: rgba(251, 191, 36, 0.22);
+      .synergy-pred-btn.voted { border-color: #fbbf24; background: rgba(251, 191, 36, 0.34); }
+      .synergy-pred-bar { display: flex; height: 6px; border-radius: 999px; overflow: hidden; background: rgba(255,255,255,0.12); }
+      .synergy-pred-seg-p1 { background: #f59e0b; }
+      .synergy-pred-seg-draw { background: #a8a29e; }
+      .synergy-pred-seg-p2 { background: #fbbf24; }
+      .synergy-pred-meta { display: flex; justify-content: space-between; font-size: 11px; color: rgba(255,251,235,0.78); margin-top: 4px; }
+
+      #${PLAY_SECTION_ID}, #${SETTINGS_SECTION_ID} {
+        margin: 18px 0;
+        padding: 20px 22px;
+        border-radius: 16px;
+        border: 1px solid rgba(251, 191, 36, 0.55);
+        background: linear-gradient(160deg, rgba(28, 19, 10, 0.96), rgba(12, 10, 8, 0.98));
+        color: #f5f5f4;
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
       }
-      .synergy-pred-btn.voted {
-        border-color: #fbbf24;
-        background: rgba(251, 191, 36, 0.34);
-        color: #fffbeb;
-        box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.5);
-      }
-      .synergy-pred-bar {
+      .sp-header {
         display: flex;
-        height: 6px;
-        border-radius: 999px;
-        overflow: hidden;
-        background: rgba(255, 255, 255, 0.12);
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding-bottom: 14px;
+        margin-bottom: 16px;
+        border-bottom: 1px solid rgba(251, 191, 36, 0.25);
       }
-      .synergy-pred-seg-p1 {
-        background: #f59e0b;
+      .sp-title { margin: 0; font-size: 20px; font-weight: 800; color: #fbbf24; }
+      .sp-subtitle { font-size: 12px; color: rgba(245, 245, 244, 0.78); }
+      .sp-tc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 10px; margin-bottom: 14px; }
+      .sp-tc-btn {
+        padding: 10px 12px;
+        border-radius: 10px;
+        border: 1px solid rgba(251, 191, 36, 0.35);
+        background: rgba(18, 14, 10, 0.9);
+        color: #fffbeb;
+        cursor: pointer;
+        text-align: left;
       }
-      .synergy-pred-seg-draw {
-        background: #a8a29e;
-      }
-      .synergy-pred-seg-p2 {
+      .sp-tc-btn.active { border-color: #fbbf24; background: rgba(251, 191, 36, 0.22); }
+      .sp-tc-main { display: block; font-size: 13px; font-weight: 800; }
+      .sp-tc-sub { display: block; font-size: 11px; color: #fde68a; margin-top: 2px; }
+      .sp-action-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
+      .sp-primary-btn {
+        padding: 10px 18px;
+        border-radius: 10px;
+        border: 1px solid #fbbf24;
         background: #fbbf24;
+        color: #140d05;
+        font-size: 13px;
+        font-weight: 800;
+        cursor: pointer;
       }
-      .synergy-pred-meta {
+      .sp-secondary-btn {
+        padding: 9px 14px;
+        border-radius: 10px;
+        border: 1px solid rgba(251, 191, 36, 0.45);
+        background: rgba(251, 191, 36, 0.12);
+        color: #fde68a;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .sp-not-found {
+        padding: 12px 14px;
+        border-radius: 10px;
+        border: 1px solid rgba(248, 113, 113, 0.45);
+        background: rgba(127, 29, 29, 0.25);
+        color: #fecaca;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .sp-online-panel {
+        margin-top: 14px;
+        padding: 12px 14px;
+        border-radius: 12px;
+        border: 1px solid rgba(251, 191, 36, 0.28);
+        background: rgba(14, 11, 8, 0.85);
+      }
+      .sp-online-title { font-size: 12px; font-weight: 800; text-transform: uppercase; color: #fbbf24; margin-bottom: 8px; }
+      .sp-online-list { display: flex; flex-wrap: wrap; gap: 8px; }
+      .sp-online-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 10px;
+        border-radius: 999px;
+        border: 1px solid rgba(74, 222, 128, 0.4);
+        background: rgba(20, 83, 45, 0.28);
+        color: #dcfce7;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .sp-invite-box {
+        margin-top: 10px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        border: 1px solid rgba(251, 191, 36, 0.45);
+        background: rgba(34, 24, 10, 0.9);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 13px;
+      }
+
+      #${PROFILE_INVITE_ID} {
+        margin-top: 14px;
+        padding: 12px 14px;
+        border-radius: 12px;
+        border: 1px solid rgba(251, 191, 36, 0.55);
+        background: rgba(24, 17, 8, 0.95);
+        color: #fffbeb;
+      }
+      .sp-prof-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; font-size: 13px; }
+      .sp-prof-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      .sp-prof-tc-select {
+        padding: 9px 10px;
+        border-radius: 10px;
+        background: #0d0a04;
+        color: #fffbeb;
+        border: 1px solid rgba(251, 191, 36, 0.5);
+        font-size: 12px;
+      }
+
+      #${PROFILE_QUICKBAR_ID} {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 8px;
+        margin-top: 10px;
+        padding-top: 10px;
+        border-top: 1px solid rgba(148, 163, 184, 0.22);
+      }
+      .sp-qbar-btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 8px;
+        border-radius: 8px;
+        border: 1px solid transparent;
+        background: rgba(255, 255, 255, 0.04);
+        color: #cbd5e1;
+        cursor: pointer;
+      }
+      .sp-qbar-btn:hover {
+        color: #fbbf24;
+        background: rgba(251, 191, 36, 0.12);
+        border-color: rgba(251, 191, 36, 0.35);
+      }
+
+      .sp-board-wrap { display: grid; grid-template-columns: minmax(290px, 420px) 1fr; gap: 18px; align-items: start; margin-top: 14px; }
+      @media (max-width: 740px) { .sp-board-wrap { grid-template-columns: 1fr; } }
+      .sp-clocks-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+      .sp-clock-pill {
+        padding: 8px 12px;
+        border-radius: 10px;
+        border: 1px solid rgba(251, 191, 36, 0.35);
+        background: rgba(15, 12, 9, 0.9);
         display: flex;
         justify-content: space-between;
-        font-size: 11px;
-        color: rgba(255, 251, 235, 0.78);
-        margin-top: 4px;
+        align-items: center;
+        font-size: 12px;
       }
+      .sp-clock-pill.active-turn { border-color: #22c55e; box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.45); }
+      .sp-clock-num { font-family: monospace; font-size: 15px; font-weight: 800; color: #fbbf24; }
+      .sp-board-frame {
+        padding: 8px;
+        border-radius: 14px;
+        background: linear-gradient(145deg, #3b240d, #1a1006);
+        border: 2px solid rgba(251, 191, 36, 0.75);
+        box-shadow: 0 18px 38px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(254, 243, 199, 0.25);
+      }
+      .sp-board {
+        display: grid;
+        grid-template-columns: repeat(8, 1fr);
+        width: 100%;
+        aspect-ratio: 1 / 1;
+        border-radius: 8px;
+        overflow: hidden;
+      }
+      .sp-sq {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 6%;
+        border: none;
+        cursor: pointer;
+        user-select: none;
+      }
+      .sp-sq.light { background: linear-gradient(145deg, #f5e2c4, #e5c699); }
+      .sp-sq.dark { background: linear-gradient(145deg, #b8875a, #94663d); }
+      .sp-sq.last-move { box-shadow: inset 0 0 0 3px rgba(250, 204, 21, 0.65); }
+      .sp-sq.selected { box-shadow: inset 0 0 0 3px #22c55e; }
+      .sp-sq.in-check { background: radial-gradient(circle, #ef4444 10%, #991b1b 95%) !important; }
+      .sp-sq.legal-dot::after {
+        content: "";
+        position: absolute;
+        width: 13px;
+        height: 13px;
+        border-radius: 50%;
+        background: rgba(22, 163, 74, 0.85);
+        border: 2px solid rgba(255, 255, 255, 0.9);
+      }
+      .sp-piece-svg { width: 86%; height: 86%; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.38)); }
+      .sp-coord { position: absolute; left: 3px; bottom: 2px; font-size: 9px; font-weight: 800; color: rgba(28, 25, 23, 0.72); pointer-events: none; }
+      .sp-game-side { padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(251, 191, 36, 0.3); background: rgba(15, 12, 9, 0.9); }
+      .sp-moves { max-height: 180px; overflow-y: auto; margin: 10px 0; padding: 8px; border-radius: 8px; background: rgba(0, 0, 0, 0.35); font-size: 12px; }
+
+      .sp-settings-menu { display: flex; flex-direction: column; gap: 4px; max-width: 340px; }
+      .sp-s-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        width: 100%;
+        padding: 11px 14px;
+        border-radius: 10px;
+        border: 1px solid transparent;
+        background: transparent;
+        color: #e2e8f0;
+        font-size: 15px;
+        font-weight: 600;
+        cursor: pointer;
+        text-align: left;
+      }
+      .sp-s-item:hover { background: rgba(255, 255, 255, 0.06); }
+      .sp-s-item-left { display: inline-flex; align-items: center; gap: 14px; }
+      .sp-s-badge { font-size: 11px; padding: 3px 8px; border-radius: 999px; background: rgba(251, 191, 36, 0.16); color: #fbbf24; }
+      .sp-s-subpanel {
+        margin-top: 14px;
+        padding: 12px 14px;
+        border-radius: 12px;
+        border: 1px solid rgba(251, 191, 36, 0.3);
+        background: rgba(10, 8, 6, 0.85);
+        font-size: 13px;
+      }
+
+      #${INVITE_TOAST_ID} { position: fixed; right: 16px; bottom: 16px; z-index: 99999; display: flex; flex-direction: column; gap: 10px; max-width: 340px; }
+      .sp-toast {
+        padding: 12px 14px;
+        border-radius: 12px;
+        border: 1px solid #fbbf24;
+        background: rgba(18, 13, 8, 0.97);
+        color: #fffbeb;
+        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.7);
+        font-size: 13px;
+      }
+      .sp-toast-btns { display: flex; gap: 8px; margin-top: 10px; }
+      .sp-btn-accept { flex: 1; padding: 7px 10px; border-radius: 8px; border: none; background: #22c55e; color: #052e16; font-weight: 800; cursor: pointer; }
+      .sp-btn-decline { flex: 1; padding: 7px 10px; border-radius: 8px; border: none; background: #ef4444; color: #ffffff; font-weight: 800; cursor: pointer; }
+
       #synergyProfileChampHistory {
         margin-top: 16px;
         padding: 14px 16px;
@@ -2776,11 +3192,6 @@ function updatePresenceCountsFromState(stateObj) {
         border: 1px solid rgba(251, 191, 36, 0.35);
         background: rgba(13, 10, 4, 0.9);
         color: #f5f5f4;
-      }
-      #synergyProfileChampHistory h3 {
-        margin: 0 0 10px 0;
-        font-size: 15px;
-        color: #fbbf24;
       }
       .synergy-champ-item {
         display: flex;
@@ -2793,21 +3204,14 @@ function updatePresenceCountsFromState(stateObj) {
         background: rgba(251, 191, 36, 0.07);
         font-size: 13px;
       }
-      .synergy-champ-item:last-child {
-        margin-bottom: 0;
-      }
     `;
-    if (st.textContent !== nextCss) {
-      st.textContent = nextCss;
-    }
+    if (st.textContent !== css) st.textContent = css;
   }
 
   function isReallyVisible(el) {
     if (!el) return false;
     const cs = window.getComputedStyle(el);
-    if (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) === 0) {
-      return false;
-    }
+    if (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) === 0) return false;
     const r = el.getBoundingClientRect();
     return r.width > 0 && r.height > 0;
   }
@@ -2824,16 +3228,12 @@ function updatePresenceCountsFromState(stateObj) {
     if (adminEl && isReallyVisible(adminEl)) return false;
 
     const homeEl = document.getElementById("home") || document.querySelector(".home-view, [data-view='home']");
-    if (homeEl) {
-      return isReallyVisible(homeEl);
-    }
+    if (homeEl) return isReallyVisible(homeEl);
 
     const visibleStandings = Array.from(document.querySelectorAll("table")).some(
       (t) => !t.closest(`#${BANNER_ID}`) && isReallyVisible(t) && t.querySelectorAll("td").length >= 4
     );
-    if (visibleStandings) return false;
-
-    return true;
+    return !visibleStandings;
   }
 
   function getMountTarget() {
@@ -2849,14 +3249,10 @@ function updatePresenceCountsFromState(stateObj) {
 
   function getActiveTimeControl() {
     const activeTab = document.querySelector("button[data-tctab].on, .tog button.on, button[data-tctab].active");
-    if (activeTab) {
-      return normTcCode(activeTab.getAttribute("data-tctab") || activeTab.textContent || "");
-    }
+    if (activeTab) return normTcCode(activeTab.getAttribute("data-tctab") || activeTab.textContent || "");
     const customInput = document.getElementById("adminCrownTimeInput");
-    if (customInput && String(customInput.value || "").trim()) {
-      return normTcCode(customInput.value);
-    }
-    return "10+0";
+    if (customInput && String(customInput.value || "").trim()) return normTcCode(customInput.value);
+    return selectedTc || "10+0";
   }
 
   function getTableRows() {
@@ -2879,12 +3275,7 @@ function updatePresenceCountsFromState(stateObj) {
       if (!name) return;
       const rankText = (tds[0]?.textContent || "").trim() || String(idx + 1);
       const ptsText = tds[tds.length - 1] ? String(tds[tds.length - 1].textContent || "").trim() : "0";
-      list.push({
-        rank: rankText,
-        name,
-        cleanName: normName(name),
-        points: ptsText
-      });
+      list.push({ rank: rankText, name, cleanName: normName(name), points: ptsText });
     });
     return list;
   }
@@ -2925,9 +3316,7 @@ function updatePresenceCountsFromState(stateObj) {
       else if (!endTime && /end|tugash|tugay|finish|until|to\b|atour-end/i.test(metaStr)) endTime = val;
     }
     const endEl = document.getElementById("atour-end");
-    if (endEl && String(endEl.value || "").trim()) {
-      endTime = String(endEl.value || "").trim();
-    }
+    if (endEl && String(endEl.value || "").trim()) endTime = String(endEl.value || "").trim();
     return { startTime, endTime };
   }
 
@@ -2937,9 +3326,7 @@ function updatePresenceCountsFromState(stateObj) {
       if (inp.id === "adminCrownTimeInput") continue;
       const ph = String(inp.placeholder || "").toLowerCase();
       const val = String(inp.value || "").trim();
-      if (val && (/turnir|nom|title|name/i.test(ph) || inp.closest("#atour-end")?.parentElement)) {
-        return val;
-      }
+      if (val && (/turnir|nom|title|name/i.test(ph) || inp.closest("#atour-end")?.parentElement)) return val;
     }
     return "Toj Turniri";
   }
@@ -2953,24 +3340,47 @@ function updatePresenceCountsFromState(stateObj) {
     if (cleanList.length < 2) return [];
     const pool = [...cleanList];
     if (pool.length % 2 === 1) pool.push("BYE");
-
     const n = pool.length;
     const fixed = pool[0];
     const rotating = pool.slice(1);
-    const shift = ((roundIndex - 1) % (n - 1) + (n - 1)) % (n - 1);
-    for (let s = 0; s < shift; s++) {
-      rotating.unshift(rotating.pop());
-    }
+    const shift = (((roundIndex - 1) % (n - 1)) + (n - 1)) % (n - 1);
+    for (let s = 0; s < shift; s++) rotating.unshift(rotating.pop());
     const line = [fixed, ...rotating];
     const pairs = [];
     for (let i = 0; i < n / 2; i++) {
       const a = line[i];
       const b = line[n - 1 - i];
-      if (a !== "BYE" && b !== "BYE") {
-        pairs.push([a, b]);
-      }
+      if (a !== "BYE" && b !== "BYE") pairs.push([a, b]);
     }
     return pairs;
+  }
+
+  function recordChampionTitle(playerName, tcCode, pointsText) {
+    const cleanPlayer = normName(playerName);
+    if (!cleanPlayer) return false;
+    const code = normTcCode(tcCode);
+    const hist = readChampHistory();
+    const list = Array.isArray(hist[cleanPlayer]) ? hist[cleanPlayer] : [];
+    const nowLabel = new Date().toLocaleString("uz-UZ", {
+      year: "numeric",
+      month: "short",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit"
+    });
+    const entry = {
+      tcCode: code,
+      tcLabel: formatTcLabel(code),
+      title: "Champion",
+      points: pointsText || "",
+      date: nowLabel
+    };
+    const filtered = list.filter((item) => !(item && item.tcCode === code && item.date === nowLabel));
+    filtered.unshift(entry);
+    hist[cleanPlayer] = filtered.slice(0, 30);
+    writeChampHistory(hist);
+    writeCurrentChampion(cleanPlayer);
+    return true;
   }
 
   function syncCrownScheduleAndWinner(meta, standings) {
@@ -2978,7 +3388,6 @@ function updatePresenceCountsFromState(stateObj) {
     if (!freshMeta || !freshMeta.active) {
       return { statusText: "", pairs: [], dayKey: "", dayNumber: 0, restToday: false, finished: false };
     }
-
     const startDt = parseDateAny(freshMeta.startTime);
     const endDt = parseDateAny(freshMeta.endTime);
     const now = new Date();
@@ -3002,11 +3411,7 @@ function updatePresenceCountsFromState(stateObj) {
             champion: normName(topPlayer),
             timeControl: freshMeta.timeControl || crown.timeControl || getActiveTimeControl()
           });
-          writeCrownTourMeta({
-            ...freshMeta,
-            tojdor: topPlayer,
-            winnerDeclaredAt: now.toISOString()
-          });
+          writeCrownTourMeta({ ...freshMeta, tojdor: topPlayer, winnerDeclaredAt: now.toISOString() });
           recordChampionTitle(topPlayer, freshMeta.timeControl || getActiveTimeControl(), standings[0]?.points || "");
         }
       }
@@ -3072,49 +3477,11 @@ function updatePresenceCountsFromState(stateObj) {
     };
   }
 
-  function recordChampionTitle(playerName, tcCode, pointsText) {
-    const cleanPlayer = normName(playerName);
-    if (!cleanPlayer) return false;
-
-    const code = normTcCode(tcCode);
-    const hist = readChampHistory();
-    const list = Array.isArray(hist[cleanPlayer]) ? hist[cleanPlayer] : [];
-
-    const nowLabel = new Date().toLocaleString("uz-UZ", {
-      year: "numeric",
-      month: "short",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit"
-    });
-
-    const entry = {
-      tcCode: code,
-      tcLabel: formatTcLabel(code),
-      title: "Champion",
-      points: pointsText || "",
-      date: nowLabel
-    };
-
-    const filtered = list.filter((item) => !(item && item.tcCode === code && item.date === nowLabel));
-    filtered.unshift(entry);
-    hist[cleanPlayer] = filtered.slice(0, 30);
-    writeChampHistory(hist);
-    writeCurrentChampion(cleanPlayer);
-    return true;
-  }
-
   function applyEndTimeUpdateNow() {
     const meta = readCrownTourMeta();
     const { endTime } = extractStartAndEndTimes();
-    if (!meta || !meta.active || !endTime) return;
-    if (meta.endTime === endTime) return;
-
-    writeCrownTourMeta({
-      ...meta,
-      endTime,
-      updatedAt: Date.now()
-    });
+    if (!meta || !meta.active || !endTime || meta.endTime === endTime) return;
+    writeCrownTourMeta({ ...meta, endTime, updatedAt: Date.now() });
     lastBannerHtml = "";
   }
 
@@ -3128,19 +3495,8 @@ function updatePresenceCountsFromState(stateObj) {
       } else {
         writePendingChamp({ tcCode: activeTc, at: Date.now() });
       }
-
-      const meta = readCrownTourMeta();
-      const { endTime } = extractStartAndEndTimes();
-      if (meta && meta.active && endTime) {
-        writeCrownTourMeta({
-          ...meta,
-          endTime,
-          updatedAt: Date.now()
-        });
-        lastBannerHtml = "";
-      }
-
-      runInstantLock();
+      applyEndTimeUpdateNow();
+      scheduleRunAll(true);
     } catch (_) {}
   }
 
@@ -3211,7 +3567,6 @@ function updatePresenceCountsFromState(stateObj) {
 
     if (!active || !onHome || !mount) {
       if (banner && !banner.classList.contains("synergy-banner-hidden")) {
-        banner.classList.remove("synergy-banner-visible");
         banner.classList.add("synergy-banner-hidden");
       }
       return;
@@ -3236,20 +3591,17 @@ function updatePresenceCountsFromState(stateObj) {
         if (!btn) return;
         e.preventDefault();
         e.stopPropagation();
-        const matchId = btn.getAttribute("data-match-id");
-        const choice = btn.getAttribute("data-choice");
-        castPredictionVote(matchId, choice);
+        castPredictionVote(btn.getAttribute("data-match-id"), btn.getAttribute("data-choice"));
       });
     }
 
-    if (!banner.classList.contains("synergy-banner-visible")) {
-      banner.classList.remove("synergy-banner-hidden");
-      banner.classList.add("synergy-banner-visible");
-    }
+    banner.classList.remove("synergy-banner-hidden");
 
     const tableNames = standings.map((s) => s.name);
     const tourName = escapeHtml((meta && meta.title) || "Toj Turniri");
-    const tcVal = escapeHtml(formatTcLabel((meta && meta.timeControl) || latestCrown.timeControl || getActiveTimeControl()));
+    const tcVal = escapeHtml(
+      formatTcLabel((meta && meta.timeControl) || latestCrown.timeControl || getActiveTimeControl())
+    );
     const startVal = escapeHtml(formatDateTimeNice(meta && meta.startTime));
     const endVal = escapeHtml(formatDateTimeNice(meta && meta.endTime));
 
@@ -3352,7 +3704,6 @@ function updatePresenceCountsFromState(stateObj) {
 
     const profileUser = normName(decodeURIComponent(m[1]));
     const records = Array.isArray(hist[profileUser]) ? hist[profileUser] : [];
-
     if (!records.length) {
       if (existing) existing.remove();
       lastProfileHtml = "";
@@ -3360,7 +3711,7 @@ function updatePresenceCountsFromState(stateObj) {
     }
 
     const html = `
-      <h3>🏆 Chempionlik tarixi (${records.length} ta unvon)</h3>
+      <h3 style="margin:0 0 10px 0; font-size:15px; color:#fbbf24;">🏆 Chempionlik tarixi (${records.length} ta unvon)</h3>
       ${records
         .map(
           (r) => `
@@ -3414,9 +3765,7 @@ function updatePresenceCountsFromState(stateObj) {
     for (const ni of numInputs) {
       const row = ni.closest("div, label, p, span") || ni.parentElement;
       if (!row || row === document.body) continue;
-      if (!row.classList.contains("synergy-count-locked")) {
-        row.classList.add("synergy-count-locked");
-      }
+      if (!row.classList.contains("synergy-count-locked")) row.classList.add("synergy-count-locked");
       if (ni.dataset.synergyNumBound !== "1") {
         ni.dataset.synergyNumBound = "1";
         const keepSteady = () => {
@@ -3424,12 +3773,6 @@ function updatePresenceCountsFromState(stateObj) {
           ni.style.top = "auto";
           ni.style.bottom = "auto";
           ni.style.transform = "none";
-          if (row && row !== document.body) {
-            row.style.position = "static";
-            row.style.top = "auto";
-            row.style.bottom = "auto";
-            row.style.transform = "none";
-          }
         };
         ni.addEventListener("input", keepSteady);
         ni.addEventListener("change", keepSteady);
@@ -3439,13 +3782,10 @@ function updatePresenceCountsFromState(stateObj) {
 
   function bindAdminControls() {
     const now = Date.now();
-    if (now - lastAdminBindAt < 180) return;
+    if (now - lastAdminBindAt < 250) return;
     lastAdminBindAt = now;
 
     lockNumberCountRow();
-
-    const oldEndInput = document.getElementById("adminCrownEndInput");
-    if (oldEndInput) oldEndInput.remove();
 
     const endEl = document.getElementById("atour-end");
     if (endEl) {
@@ -3453,7 +3793,7 @@ function updatePresenceCountsFromState(stateObj) {
         endEl.dataset.synergyEndBound = "1";
         endEl.addEventListener("change", () => {
           applyEndTimeUpdateNow();
-          runInstantLock();
+          scheduleRunAll(true);
         });
       }
 
@@ -3463,9 +3803,7 @@ function updatePresenceCountsFromState(stateObj) {
         lbl.id = "adminCrownInline";
         lbl.innerHTML = `<input type="checkbox" id="adminCrownCheckbox"><span>👑 Toj turniri</span>`;
       }
-      if (endEl.nextElementSibling !== lbl) {
-        endEl.insertAdjacentElement("afterend", lbl);
-      }
+      if (endEl.nextElementSibling !== lbl) endEl.insertAdjacentElement("afterend", lbl);
 
       let tcInput = document.getElementById("adminCrownTimeInput");
       if (!tcInput) {
@@ -3476,37 +3814,24 @@ function updatePresenceCountsFromState(stateObj) {
         const saved = readCrown();
         if (saved.timeControl) tcInput.value = saved.timeControl;
       }
-      if (lbl.nextElementSibling !== tcInput) {
-        lbl.insertAdjacentElement("afterend", tcInput);
-      }
+      if (lbl.nextElementSibling !== tcInput) lbl.insertAdjacentElement("afterend", tcInput);
     }
 
     const cbs = Array.from(document.querySelectorAll('input[type="checkbox"]')).filter(
       (c) => c.id !== "adminCrownCheckbox"
     );
-
     if (cbs.length > 0) {
       const box = findPlayersBox(cbs);
       if (box && !box.querySelector(".admin-players-toggle")) {
-        Array.from(document.querySelectorAll(".admin-players-toggle")).forEach((oldBtn) => {
-          if (!box.contains(oldBtn)) {
-            if (oldBtn.parentElement) oldBtn.parentElement.classList.remove("admin-players-collapsed");
-            oldBtn.remove();
-          }
-        });
-
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "admin-players-toggle";
-
         const refreshLabel = () => {
           const cnt = cbs.filter((c) => c.checked).length;
           btn.innerHTML = `<span>${cnt ? `${cnt} ta o‘yinchi tanlandi` : "O‘yinchilarni tanlash"}</span><span>⌄</span>`;
         };
-
         refreshLabel();
         box.classList.add("admin-players-collapsed");
-
         btn.addEventListener("click", (e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -3514,7 +3839,6 @@ function updatePresenceCountsFromState(stateObj) {
           const arrow = btn.querySelector("span:last-child");
           if (arrow) arrow.textContent = isCollapsed ? "⌄" : "⌃";
         });
-
         box.addEventListener("change", refreshLabel);
         box.prepend(btn);
       }
@@ -3529,7 +3853,6 @@ function updatePresenceCountsFromState(stateObj) {
         try {
           const chk = document.getElementById("adminCrownCheckbox");
           if (!chk || !chk.checked) return;
-
           const tcInput = document.getElementById("adminCrownTimeInput");
           const cur = readCrown();
           const first = getFirstPlacePlayer();
@@ -3548,15 +3871,10 @@ function updatePresenceCountsFromState(stateObj) {
             challengers: checkedChallengers,
             updatedAt: Date.now()
           });
-
-          writeCrown({
-            champion: first && first.cleanName ? first.cleanName : cur.champion,
-            timeControl: nextTc
-          });
-
+          writeCrown({ champion: first && first.cleanName ? first.cleanName : cur.champion, timeControl: nextTc });
           chk.checked = false;
           lastBannerHtml = "";
-          runInstantLock();
+          scheduleRunAll(true);
         } catch (_) {}
       });
     }
@@ -3570,28 +3888,1124 @@ function updatePresenceCountsFromState(stateObj) {
     }
   }
 
-  function runInstantLock() {
-    if (isLocking) return;
-    isLocking = true;
+  function cloneBoard(b) {
+    return b.map((row) => [...row]);
+  }
+  function isWhitePiece(p) {
+    return Boolean(p && p === p.toUpperCase());
+  }
+  function sameColor(a, b) {
+    if (!a || !b) return false;
+    return isWhitePiece(a) === isWhitePiece(b);
+  }
+  function isPathClear(board, r1, c1, r2, c2) {
+    const dr = Math.sign(r2 - r1);
+    const dc = Math.sign(c2 - c1);
+    let r = r1 + dr,
+      c = c1 + dc;
+    while (r !== r2 || c !== c2) {
+      if (board[r][c]) return false;
+      r += dr;
+      c += dc;
+    }
+    return true;
+  }
+
+  function isPseudoLegalMove(board, r1, c1, r2, c2) {
+    if (r1 === r2 && c1 === c2) return false;
+    if (r2 < 0 || r2 > 7 || c2 < 0 || c2 > 7) return false;
+    const piece = board[r1][c1];
+    if (!piece) return false;
+    const target = board[r2][c2];
+    if (target && sameColor(piece, target)) return false;
+
+    const white = isWhitePiece(piece);
+    const kind = piece.toLowerCase();
+    const dr = r2 - r1,
+      dc = c2 - c1;
+    const absDr = Math.abs(dr),
+      absDc = Math.abs(dc);
+
+    if (kind === "p") {
+      const dir = white ? -1 : 1;
+      const startRow = white ? 6 : 1;
+      if (dc === 0 && !target) {
+        if (dr === dir) return true;
+        if (r1 === startRow && dr === 2 * dir && !board[r1 + dir][c1]) return true;
+      }
+      if (absDc === 1 && dr === dir && target && !sameColor(piece, target)) return true;
+      return false;
+    }
+    if (kind === "n") return (absDr === 2 && absDc === 1) || (absDr === 1 && absDc === 2);
+    if (kind === "b") return absDr === absDc && isPathClear(board, r1, c1, r2, c2);
+    if (kind === "r") return (dr === 0 || dc === 0) && isPathClear(board, r1, c1, r2, c2);
+    if (kind === "q") return (dr === 0 || dc === 0 || absDr === absDc) && isPathClear(board, r1, c1, r2, c2);
+    if (kind === "k") return absDr <= 1 && absDc <= 1;
+    return false;
+  }
+
+  function findKing(board, whiteKing) {
+    const target = whiteKing ? "K" : "k";
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        if (board[r][c] === target) return [r, c];
+      }
+    }
+    return null;
+  }
+
+  function isSquareAttacked(board, tr, tc, byWhite) {
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const p = board[r][c];
+        if (!p || isWhitePiece(p) !== byWhite) continue;
+        if (isPseudoLegalMove(board, r, c, tr, tc)) return true;
+      }
+    }
+    return false;
+  }
+
+  function canCastle(board, castlingRights, r1, c1, r2, c2, turnIsWhite) {
+    if (!castlingRights) return false;
+    const homeRow = turnIsWhite ? 7 : 0;
+    if (r1 !== homeRow || c1 !== 4 || r2 !== homeRow) return false;
+    if (board[homeRow][4] !== (turnIsWhite ? "K" : "k")) return false;
+    if (isSquareAttacked(board, homeRow, 4, !turnIsWhite)) return false;
+
+    if (c2 === 6) {
+      const rk = turnIsWhite ? "K" : "k";
+      return Boolean(
+        castlingRights[rk] &&
+          board[homeRow][7] === (turnIsWhite ? "R" : "r") &&
+          !board[homeRow][5] &&
+          !board[homeRow][6] &&
+          !isSquareAttacked(board, homeRow, 5, !turnIsWhite) &&
+          !isSquareAttacked(board, homeRow, 6, !turnIsWhite)
+      );
+    }
+    if (c2 === 2) {
+      const rk = turnIsWhite ? "Q" : "q";
+      return Boolean(
+        castlingRights[rk] &&
+          board[homeRow][0] === (turnIsWhite ? "R" : "r") &&
+          !board[homeRow][1] &&
+          !board[homeRow][2] &&
+          !board[homeRow][3] &&
+          !isSquareAttacked(board, homeRow, 3, !turnIsWhite) &&
+          !isSquareAttacked(board, homeRow, 2, !turnIsWhite)
+      );
+    }
+    return false;
+  }
+
+  function isLegalMove(board, r1, c1, r2, c2, turnIsWhite, castlingRights = null) {
+    const piece = board[r1][c1];
+    if (!piece || isWhitePiece(piece) !== turnIsWhite) return false;
+    if (piece.toLowerCase() === "k" && Math.abs(c2 - c1) === 2 && r1 === r2) {
+      return canCastle(board, castlingRights, r1, c1, r2, c2, turnIsWhite);
+    }
+    if (!isPseudoLegalMove(board, r1, c1, r2, c2)) return false;
+    const next = cloneBoard(board);
+    next[r2][c2] = piece;
+    next[r1][c1] = "";
+    const kp = findKing(next, turnIsWhite);
+    if (!kp) return true;
+    return !isSquareAttacked(next, kp[0], kp[1], !turnIsWhite);
+  }
+
+  function getLegalMovesForSquare(board, r1, c1, turnIsWhite, castlingRights) {
+    const moves = [];
+    for (let r2 = 0; r2 < 8; r2++) {
+      for (let c2 = 0; c2 < 8; c2++) {
+        if (isLegalMove(board, r1, c1, r2, c2, turnIsWhite, castlingRights)) moves.push([r2, c2]);
+      }
+    }
+    return moves;
+  }
+
+  function hasAnyLegalMove(board, turnIsWhite, castlingRights) {
+    for (let r1 = 0; r1 < 8; r1++) {
+      for (let c1 = 0; c1 < 8; c1++) {
+        const p = board[r1][c1];
+        if (!p || isWhitePiece(p) !== turnIsWhite) continue;
+        if (getLegalMovesForSquare(board, r1, c1, turnIsWhite, castlingRights).length > 0) return true;
+      }
+    }
+    return false;
+  }
+
+  function coordsToAlg(r, c) {
+    return `${"abcdefgh"[c]}${8 - r}`;
+  }
+
+  function formatClockMs(ms) {
+    const safe = Math.max(0, Math.floor((ms || 0) / 1000));
+    return `${String(Math.floor(safe / 60)).padStart(2, "0")}:${String(safe % 60).padStart(2, "0")}`;
+  }
+
+  function getActiveGame() {
+    const me = getSelfPlayer();
+    const hub = readHubState();
+    return hub.gamesByPlayer[slugify(me.nick)] || null;
+  }
+
+  function setActiveGameForPlayers(whiteNick, blackNick, gameObj) {
+    const hub = readHubState();
+    const wKey = slugify(whiteNick);
+    const bKey = slugify(blackNick);
+    if (!gameObj) {
+      delete hub.gamesByPlayer[wKey];
+      delete hub.gamesByPlayer[bKey];
+    } else {
+      hub.gamesByPlayer[wKey] = gameObj;
+      hub.gamesByPlayer[bKey] = gameObj;
+    }
+    writeHubState(hub);
+  }
+
+  function startMatch(whiteNick, blackNick, tc) {
+    const baseMin = parseInt(String(tc || "10+0").split("+")[0], 10) || 10;
+    const incSec = parseInt(String(tc || "10+0").split("+")[1], 10) || 0;
+    const game = {
+      id: "g_" + Date.now().toString(36),
+      white: whiteNick,
+      black: blackNick,
+      tc: tc || "10+0",
+      board: cloneBoard(INITIAL_BOARD),
+      castling: { K: true, Q: true, k: true, q: true },
+      turn: "w",
+      moves: [],
+      lastMove: null,
+      whiteMs: baseMin * 60 * 1000,
+      blackMs: baseMin * 60 * 1000,
+      incMs: incSec * 1000,
+      lastTickAt: Date.now(),
+      status: "active",
+      resultText: "",
+      rdbzSummary: null
+    };
+    selectedSquare = null;
+    legalTargets = [];
+    setActiveGameForPlayers(whiteNick, blackNick, game);
+    lastPlaySig = "";
+    scheduleRunAll(true);
+  }
+
+  function finishGame(game, winnerSideOrDraw, reasonText) {
+    if (!game || game.status === "finished") return;
+    game.status = "finished";
+
+    if (winnerSideOrDraw === "draw") {
+      game.resultText = `Durang (${reasonText || "Kelishuv"})`;
+      game.rdbzSummary = applyRDBZUpdate(game.white, game.black, game.tc, true);
+    } else if (winnerSideOrDraw === "w") {
+      game.resultText = `${game.white} g‘alaba qozondi (${reasonText || "Mat"})`;
+      game.rdbzSummary = applyRDBZUpdate(game.white, game.black, game.tc, false);
+    } else {
+      game.resultText = `${game.black} g‘alaba qozondi (${reasonText || "Mat"})`;
+      game.rdbzSummary = applyRDBZUpdate(game.black, game.white, game.tc, false);
+    }
+
+    selectedSquare = null;
+    legalTargets = [];
+    setActiveGameForPlayers(game.white, game.black, game);
+    lastPlaySig = "";
+    scheduleRunAll(true);
+  }
+
+  function makeBoardMove(r1, c1, r2, c2) {
+    const game = getActiveGame();
+    if (!game || game.status !== "active") return false;
+    const turnIsWhite = game.turn === "w";
+    const castling = game.castling || { K: true, Q: true, k: true, q: true };
+    if (!isLegalMove(game.board, r1, c1, r2, c2, turnIsWhite, castling)) return false;
+
+    const piece = game.board[r1][c1];
+    const captured = game.board[r2][c2];
+    const nextBoard = cloneBoard(game.board);
+    nextBoard[r2][c2] = piece;
+    nextBoard[r1][c1] = "";
+
+    let moveNote = "";
+    if (piece.toLowerCase() === "k" && Math.abs(c2 - c1) === 2) {
+      const homeRow = turnIsWhite ? 7 : 0;
+      if (c2 === 6) {
+        nextBoard[homeRow][5] = nextBoard[homeRow][7];
+        nextBoard[homeRow][7] = "";
+        moveNote = " (O-O)";
+      } else if (c2 === 2) {
+        nextBoard[homeRow][3] = nextBoard[homeRow][0];
+        nextBoard[homeRow][0] = "";
+        moveNote = " (O-O-O)";
+      }
+    }
+
+    if (piece === "K") { castling.K = false; castling.Q = false; }
+    else if (piece === "k") { castling.k = false; castling.q = false; }
+    else if (piece === "R" && r1 === 7 && c1 === 7) castling.K = false;
+    else if (piece === "R" && r1 === 7 && c1 === 0) castling.Q = false;
+    else if (piece === "r" && r1 === 0 && c1 === 7) castling.k = false;
+    else if (piece === "r" && r1 === 0 && c1 === 0) castling.q = false;
+
+    if (piece === "P" && r2 === 0) nextBoard[r2][c2] = "Q";
+    if (piece === "p" && r2 === 7) nextBoard[r2][c2] = "q";
+
+    const alg = `${coordsToAlg(r1, c1)}${captured ? "x" : "-"}${coordsToAlg(r2, c2)}${moveNote}`;
+    game.moves = Array.isArray(game.moves) ? game.moves : [];
+    game.moves.push(`${turnIsWhite ? "Oq" : "Qora"}: ${alg}`);
+    game.lastMove = { r1, c1, r2, c2 };
+    game.board = nextBoard;
+    game.castling = castling;
+
+    const now = Date.now();
+    const elapsed = Math.max(0, now - (game.lastTickAt || now));
+    if (turnIsWhite) game.whiteMs = Math.max(0, (game.whiteMs || 0) - elapsed) + (game.incMs || 0);
+    else game.blackMs = Math.max(0, (game.blackMs || 0) - elapsed) + (game.incMs || 0);
+    game.lastTickAt = now;
+
+    const nextTurnIsWhite = !turnIsWhite;
+    game.turn = nextTurnIsWhite ? "w" : "b";
+    selectedSquare = null;
+    legalTargets = [];
+
+    if (!hasAnyLegalMove(game.board, nextTurnIsWhite, castling)) {
+      const kp = findKing(game.board, nextTurnIsWhite);
+      const inCheck = kp ? isSquareAttacked(game.board, kp[0], kp[1], !nextTurnIsWhite) : false;
+      finishGame(game, inCheck ? (nextTurnIsWhite ? "b" : "w") : "draw", inCheck ? "Shoh va mot" : "Pat");
+      return true;
+    }
+
+    setActiveGameForPlayers(game.white, game.black, game);
+    lastPlaySig = "";
+    scheduleRunAll(true);
+    return true;
+  }
+
+  function sendChallengeInvite(targetNick, tc) {
+    const me = getSelfPlayer();
+    const cleanTarget = cleanNickText(targetNick);
+    if (!cleanTarget || slugify(cleanTarget) === slugify(me.nick)) return;
+    const hub = readHubState();
+    hub.invites.unshift({
+      id: "inv_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6),
+      from: me.nick,
+      to: cleanTarget,
+      tc: tc || selectedTc,
+      status: "pending",
+      createdAt: Date.now()
+    });
+    hub.invites = hub.invites.slice(0, 30);
+    writeHubState(hub);
+    lastPlaySig = "";
+    scheduleRunAll(true);
+  }
+
+  function respondToInvite(inviteId, accept) {
+    const hub = readHubState();
+    const idx = hub.invites.findIndex((i) => i.id === inviteId);
+    if (idx === -1) return;
+    const inv = hub.invites[idx];
+    inv.status = accept ? "accepted" : "declined";
+    hub.invites[idx] = inv;
+    writeHubState(hub);
+    if (accept) startMatch(inv.from, inv.to, inv.tc);
+    else {
+      lastPlaySig = "";
+      scheduleRunAll(true);
+    }
+  }
+
+  function startMatchmakingSearch(tc) {
+    selectedTc = tc || selectedTc;
+    const me = getSelfPlayer();
+    const hub = readHubState();
+    const others = hub.queue.filter((q) => slugify(q.nick) !== slugify(me.nick));
+    const waitingOpponent = others.find((q) => q.tc === selectedTc);
+    if (waitingOpponent) {
+      hub.queue = others.filter((q) => slugify(q.nick) !== slugify(waitingOpponent.nick));
+      writeHubState(hub);
+      searchStatus = "idle";
+      startMatch(waitingOpponent.nick, me.nick, selectedTc);
+      return;
+    }
+    hub.queue = [...others, { nick: me.nick, tc: selectedTc, at: Date.now() }];
+    writeHubState(hub);
+    searchStatus = "searching";
+    lastPlaySig = "";
+    scheduleRunAll(true);
+
+    if (searchTimer) clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      const currentGame = getActiveGame();
+      if (currentGame && currentGame.status === "active") {
+        searchStatus = "idle";
+        scheduleRunAll(true);
+        return;
+      }
+      searchStatus = "not_found";
+      lastPlaySig = "";
+      scheduleRunAll(true);
+    }, 1400);
+  }
+
+  function tickActiveClock() {
+    const game = getActiveGame();
+    if (!game || game.status !== "active") return;
+    const now = Date.now();
+    const dt = Math.max(0, now - (game.lastTickAt || now));
+    game.lastTickAt = now;
+
+    if (game.turn === "w") {
+      game.whiteMs = Math.max(0, (game.whiteMs || 0) - dt);
+      if (game.whiteMs <= 0) { finishGame(game, "b", "Oq tomonning vaqti tugadi"); return; }
+    } else {
+      game.blackMs = Math.max(0, (game.blackMs || 0) - dt);
+      if (game.blackMs <= 0) { finishGame(game, "w", "Qora tomonning vaqti tugadi"); return; }
+    }
+
+    const wEl = document.getElementById("spClockWhite");
+    const bEl = document.getElementById("spClockBlack");
+    if (wEl) wEl.textContent = formatClockMs(game.whiteMs);
+    if (bEl) bEl.textContent = formatClockMs(game.blackMs);
+  }
+
+  function detectOnlinePlayers() {
+    const me = getSelfPlayer();
+    const found = new Map();
+    const els = Array.from(document.querySelectorAll("li, tr, a, button, div, span")).filter(
+      (el) =>
+        !el.closest(
+          `#${BANNER_ID}, #${PLAY_SECTION_ID}, #${SETTINGS_SECTION_ID}, #${INVITE_TOAST_ID}, #${PROFILE_INVITE_ID}, #${PROFILE_QUICKBAR_ID}`
+        )
+    );
+    for (let i = 0; i < els.length && i < 600; i++) {
+      const el = els[i];
+      if (el.children.length > 5) continue;
+      const txt = (el.textContent || "").trim();
+      if (!txt || txt.length > 80) continue;
+      const hasOnlineIndicator =
+        /online|onlayn/i.test(txt) ||
+        el.classList.contains("online") ||
+        el.classList.contains("is-online") ||
+        el.getAttribute("data-online") === "true" ||
+        Boolean(el.querySelector(".online-dot, .status-online, [data-status='online']"));
+      if (!hasOnlineIndicator) continue;
+
+      const parent = el.closest("li, tr, .player-card, .user-row, .online-item, div") || el;
+      const cleanNick = cleanNickText((parent.textContent || txt).split(/[\n•|·]/)[0]);
+      if (!cleanNick || cleanNick.length < 2) continue;
+      if (slugify(cleanNick) === slugify(me.nick)) continue;
+
+      const key = slugify(cleanNick);
+      if (!found.has(key)) found.set(key, { id: key, nick: cleanNick, el: parent });
+    }
+    return Array.from(found.values());
+  }
+
+  function attachInviteTogglesToOnlinePlayers(onlinePlayers) {
+    for (const p of onlinePlayers) {
+      if (!p.el || p.el.dataset.spChallengeBound === "1") continue;
+      p.el.dataset.spChallengeBound = "1";
+      p.el.style.cursor = "pointer";
+      p.el.addEventListener("click", (e) => {
+        if (e.target.closest("button, a, input, select")) return;
+        const existingBox = p.el.querySelector(".sp-inline-challenge");
+        if (existingBox) { existingBox.remove(); return; }
+        const st = getPlayerRDBZ(p.nick, selectedTc);
+        const wrap = document.createElement("div");
+        wrap.className = "sp-inline-challenge sp-invite-box";
+        wrap.innerHTML = `
+          <span><strong>${escapeHtml(p.nick)}</strong> (RD: ${st.rd} · BZ: ${st.bz})</span>
+          <span style="display:flex; gap:6px; align-items:center;">
+            <select class="sp-inline-tc" style="padding:5px 8px; border-radius:6px; background:#0d0a04; color:#fffbeb; border:1px solid #fbbf24;">
+              ${TIME_CONTROLS.map((t) => `<option value="${t.code}" ${t.code === selectedTc ? "selected" : ""}>${t.code}</option>`).join("")}
+            </select>
+            <button type="button" class="sp-secondary-btn sp-send-inline-inv" data-target-nick="${escapeHtml(p.nick)}">
+              Matchga taklif etish
+            </button>
+          </span>
+        `;
+        p.el.appendChild(wrap);
+      });
+    }
+  }
+
+  function detectOpenedProfileTarget() {
+    const me = getSelfPlayer();
+    const mySlug = slugify(me.nick);
+
+    const hash = String(window.location.hash || "");
+    const hm = hash.match(/#(?:p|profile|user)\/([^/?#]+)/i);
+    if (hm && hm[1]) {
+      const nick = cleanNickText(decodeURIComponent(hm[1]));
+      if (nick && slugify(nick) !== mySlug) {
+        const mount =
+          document.querySelector(".profile-view, .user-profile, #profile, [data-view='profile']") ||
+          document.getElementById("app") ||
+          document.body;
+        return { nick, mount };
+      }
+    }
+
+    const modalSelectors = [
+      "[data-profile-nick]",
+      "[data-player-nick]",
+      ".profile-modal",
+      ".player-modal",
+      ".user-modal",
+      ".profile-drawer",
+      ".modal.open",
+      ".modal.show",
+      ".modal.active",
+      "[role='dialog']"
+    ];
+    for (const sel of modalSelectors) {
+      const nodes = Array.from(document.querySelectorAll(sel)).filter(
+        (el) => !el.closest(`#${PLAY_SECTION_ID}, #${SETTINGS_SECTION_ID}, #${INVITE_TOAST_ID}`) && isReallyVisible(el)
+      );
+      for (const box of nodes) {
+        const attrNick = box.getAttribute("data-profile-nick") || box.getAttribute("data-player-nick");
+        if (attrNick && cleanNickText(attrNick) && slugify(attrNick) !== mySlug) {
+          return { nick: cleanNickText(attrNick), mount: box };
+        }
+        const heading = box.querySelector("h1, h2, h3, h4, .profile-name, .player-name, .nick, [class*='nick'], [class*='name']");
+        if (heading) {
+          const nick = cleanNickText((heading.textContent || "").split(/[\n•|·]/)[0]);
+          if (nick && nick.length >= 2 && slugify(nick) !== mySlug) {
+            return { nick, mount: box };
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  function renderProfileInvitePanel() {
+    const target = detectOpenedProfileTarget();
+    const existing = document.getElementById(PROFILE_INVITE_ID);
+    if (!target || !target.mount) {
+      if (existing) existing.remove();
+      return;
+    }
+
+    const me = getSelfPlayer();
+    const hub = readHubState();
+    const rdbz = getPlayerRDBZ(target.nick, selectedTc);
+    const alreadySentPending = hub.invites.some(
+      (i) =>
+        i.status === "pending" &&
+        slugify(i.from) === slugify(me.nick) &&
+        slugify(i.to) === slugify(target.nick)
+    );
+
+    const panelHtml = `
+      <div class="sp-prof-head">
+        <span>⚔️ <strong>${escapeHtml(target.nick)}</strong> (RD: ${rdbz.rd} · BZ: ${rdbz.bz})</span>
+        <span style="font-size:11px; color:#fde68a;">To‘g‘ridan-to‘g‘ri chaqiruv</span>
+      </div>
+      <div class="sp-prof-controls">
+        <select class="sp-prof-tc-select" aria-label="Vaqt nazorati">
+          ${TIME_CONTROLS.map(
+            (t) => `<option value="${t.code}" ${t.code === selectedTc ? "selected" : ""}>${t.label} (${t.sub})</option>`
+          ).join("")}
+        </select>
+        <button type="button" class="sp-primary-btn sp-prof-invite-btn" data-prof-target="${escapeHtml(target.nick)}">
+          ${alreadySentPending ? "✓ Taklif yuborildi (Yana yuborish)" : "Matchga taklif etish"}
+        </button>
+      </div>
+    `;
+
+    if (!existing) {
+      const box = document.createElement("div");
+      box.id = PROFILE_INVITE_ID;
+      box.innerHTML = panelHtml;
+      target.mount.appendChild(box);
+    } else {
+      if (existing.parentElement !== target.mount) target.mount.appendChild(existing);
+      const prevBtn = existing.querySelector(".sp-prof-invite-btn");
+      const nextText = alreadySentPending ? "✓ Taklif yuborildi (Yana yuborish)" : "Matchga taklif etish";
+      if (!prevBtn || prevBtn.textContent.trim() !== nextText) existing.innerHTML = panelHtml;
+    }
+  }
+
+  function renderProfileQuickBar() {
+    if (document.getElementById(PROFILE_QUICKBAR_ID)) return;
+    const els = Array.from(document.querySelectorAll("div, span, a, h1, h2, h3, h4")).filter(
+      (el) => !el.closest(`#${PLAY_SECTION_ID}, #${SETTINGS_SECTION_ID}, #${INVITE_TOAST_ID}`)
+    );
+    const nickEl = els.find(
+      (el) => el.children.length === 0 && /synergy_o7/i.test((el.textContent || "").trim())
+    );
+    const card = nickEl ? nickEl.closest("div, section, aside, header") : null;
+    if (!card || card === document.body) return;
+
+    const bar = document.createElement("div");
+    bar.id = PROFILE_QUICKBAR_ID;
+    bar.innerHTML = `
+      <button type="button" class="sp-qbar-btn" title="O‘yinchilar" data-quick-action="players">👥</button>
+      <button type="button" class="sp-qbar-btn" title="Takliflar" data-quick-action="invites">✉️</button>
+      <button type="button" class="sp-qbar-btn" title="Bildirishnomalar" data-quick-action="alerts">🔔</button>
+      <button type="button" class="sp-qbar-btn" title="Sozlamalar" data-quick-action="settings">⚙️</button>
+    `;
+    card.appendChild(bar);
+  }
+
+  function renderInviteToasts() {
+    const me = getSelfPlayer();
+    const hub = readHubState();
+    const incoming = hub.invites.filter(
+      (i) => i.status === "pending" && slugify(i.to) === slugify(me.nick)
+    );
+
+    let box = document.getElementById(INVITE_TOAST_ID);
+    if (!incoming.length) {
+      if (box) box.remove();
+      return;
+    }
+    if (!box) {
+      box = document.createElement("div");
+      box.id = INVITE_TOAST_ID;
+      document.body.appendChild(box);
+    }
+
+    box.innerHTML = incoming
+      .map(
+        (inv) => `
+        <div class="sp-toast">
+          <div><strong>⚔️ Match taklifi</strong></div>
+          <div style="margin-top:4px;">Kimdan: <strong>${escapeHtml(inv.from)}</strong></div>
+          <div style="font-size:12px; color:#fde68a;">Vaqt nazorati: <strong>${escapeHtml(inv.tc)}</strong></div>
+          <div class="sp-toast-btns">
+            <button type="button" class="sp-btn-accept" data-inv-accept="${escapeHtml(inv.id)}">✓ Tasdiqlash</button>
+            <button type="button" class="sp-btn-decline" data-inv-decline="${escapeHtml(inv.id)}">✕ Rad etish</button>
+          </div>
+        </div>
+      `
+      )
+      .join("");
+  }
+
+  function ensureMenuSettingsLink() {
+    const navs = Array.from(document.querySelectorAll("nav, aside, .sidebar, .side-nav, .menu"));
+    for (const nav of navs) {
+      if (nav.querySelector("[data-open-settings-menu='1']")) continue;
+      const items = nav.querySelectorAll("a, button, li");
+      if (items.length < 2) continue;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.setAttribute("data-open-settings-menu", "1");
+      btn.style.cssText =
+        "display:flex;align-items:center;gap:10px;width:100%;padding:9px 12px;margin-top:6px;border-radius:8px;border:1px solid rgba(251,191,36,0.3);background:rgba(251,191,36,0.08);color:#fde68a;font-size:13px;font-weight:700;cursor:pointer;";
+      btn.innerHTML = `<span>⚙️</span><span>Sozlamalar</span>`;
+      nav.appendChild(btn);
+      break;
+    }
+  }
+
+  function renderSettingsSection() {
+    const mount = getMountTarget();
+    if (!mount) return;
+    let sec = document.getElementById(SETTINGS_SECTION_ID);
+    if (!settingsOpen) {
+      if (sec) sec.remove();
+      return;
+    }
+    if (!sec) {
+      sec = document.createElement("section");
+      sec.id = SETTINGS_SECTION_ID;
+      mount.appendChild(sec);
+    }
+
+    const st = getSettings();
+    let subPanelHtml = "";
+    if (activeSettingsTab === "all") {
+      subPanelHtml = `
+        <div class="sp-s-subpanel">
+          <div style="font-weight:700; color:#fbbf24; margin-bottom:8px;">⚙️ Umumiy sozlamalar</div>
+          <label style="display:flex; align-items:center; gap:8px; margin-bottom:6px; cursor:pointer;">
+            <input type="checkbox" data-toggle-setting="showHints" ${st.showHints ? "checked" : ""}>
+            <span>Doskada mumkin bo‘lgan yurish nuqtalarini ko‘rsatish</span>
+          </label>
+          <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+            <input type="checkbox" data-toggle-setting="showCoords" ${st.showCoords ? "checked" : ""}>
+            <span>Taxta chetida raqamlarni (1–8) ko‘rsatish</span>
+          </label>
+        </div>
+      `;
+    } else if (activeSettingsTab === "sidebar") {
+      subPanelHtml = `
+        <div class="sp-s-subpanel">
+          <div style="font-weight:700; color:#fbbf24; margin-bottom:6px;">▭ Menyuni moslashtirish</div>
+          <div style="opacity:.82;">Yon menyu holati: ${st.sidebarCollapsed ? "Ixcham (Collapse)" : "Kengaytirilgan"}</div>
+        </div>
+      `;
+    } else if (activeSettingsTab === "help") {
+      subPanelHtml = `
+        <div class="sp-s-subpanel">
+          <div style="font-weight:700; color:#fbbf24; margin-bottom:6px;">❓ Yordam va qoidalar</div>
+          <div>O‘yinlarda reyting ochkolari <strong>RD</strong> va <strong>BZ</strong> ko‘rsatkichlari bo‘yicha hisoblanadi.</div>
+        </div>
+      `;
+    }
+
+    sec.innerHTML = `
+      <div class="sp-header">
+        <div>
+          <h2 class="sp-title">⚙️ Sozlamalar</h2>
+          <div class="sp-subtitle">Interfeys, menyu va o‘yin qulayliklari</div>
+        </div>
+        <button type="button" class="sp-secondary-btn" data-close-settings="1">Yopish</button>
+      </div>
+
+      <div class="sp-settings-menu">
+        <button type="button" class="sp-s-item" data-s-action="all">
+          <span class="sp-s-item-left"><span>⚙️</span><span>All Settings</span></span>
+          <span class="sp-s-badge">RD / BZ & Doska</span>
+        </button>
+        <button type="button" class="sp-s-item" data-s-action="sidebar">
+          <span class="sp-s-item-left"><span>▭</span><span>Customize Sidebar</span></span>
+          <span class="sp-s-badge">${st.sidebarCollapsed ? "Yig‘ilgan" : "Ochiq"}</span>
+        </button>
+        <button type="button" class="sp-s-item" data-s-action="lightui">
+          <span class="sp-s-item-left"><span>◐</span><span>Light UI</span></span>
+          <span class="sp-s-badge">${st.lightUi ? "Yoqilgan" : "O‘chiq"}</span>
+        </button>
+        <button type="button" class="sp-s-item" data-s-action="collapse">
+          <span class="sp-s-item-left"><span>⇤</span><span>Collapse</span></span>
+          <span class="sp-s-badge">${st.sidebarCollapsed ? "Tiklash" : "Ixcham"}</span>
+        </button>
+        <button type="button" class="sp-s-item" data-s-action="help">
+          <span class="sp-s-item-left"><span>❓</span><span>Help & Support</span></span>
+          <span class="sp-s-badge">Qoidalar</span>
+        </button>
+        <button type="button" class="sp-s-item" data-s-action="logout">
+          <span class="sp-s-item-left"><span>↪</span><span>Log Out</span></span>
+          <span class="sp-s-badge">Sessiya</span>
+        </button>
+      </div>
+
+      ${subPanelHtml}
+    `;
+  }
+
+  function renderPlaySection() {
+    const mount = getMountTarget();
+    if (!mount) return;
+
+    let section = document.getElementById(PLAY_SECTION_ID);
+    if (!section) {
+      section = document.createElement("section");
+      section.id = PLAY_SECTION_ID;
+      mount.appendChild(section);
+    }
+
+    const me = getSelfPlayer();
+    const st = getSettings();
+    const onlinePlayers = detectOnlinePlayers();
+    const activeGame = getActiveGame();
+    const hub = readHubState();
+    const myRdbz = getPlayerRDBZ(me.nick, selectedTc);
+
+    const sig = JSON.stringify({
+      selectedTc,
+      searchStatus,
+      me,
+      myRdbz,
+      onlineCount: onlinePlayers.map((x) => x.nick),
+      activeGame: activeGame
+        ? {
+            id: activeGame.id,
+            turn: activeGame.turn,
+            movesLen: (activeGame.moves || []).length,
+            status: activeGame.status,
+            resultText: activeGame.resultText
+          }
+        : null,
+      invitesCount: hub.invites.length,
+      selectedSquare,
+      legalTargets,
+      showHints: st.showHints,
+      showCoords: st.showCoords
+    });
+
+    if (sig === lastPlaySig && section.innerHTML.trim()) {
+      attachInviteTogglesToOnlinePlayers(onlinePlayers);
+      return;
+    }
+    lastPlaySig = sig;
+
+    const tcButtonsHtml = TIME_CONTROLS.map(
+      (t) => `
+        <button type="button" class="sp-tc-btn ${t.code === selectedTc ? "active" : ""}" data-select-tc="${t.code}">
+          <span class="sp-tc-main">${t.label}</span>
+          <span class="sp-tc-sub">${t.sub}</span>
+        </button>
+      `
+    ).join("");
+
+    let searchBannerHtml = "";
+    if (searchStatus === "searching") {
+      searchBannerHtml = `<div class="sp-secondary-btn">⏳ ${escapeHtml(selectedTc)} bo‘yicha munosib raqib qidirilmoqda...</div>`;
+    } else if (searchStatus === "not_found") {
+      searchBannerHtml = `
+        <div class="sp-not-found">
+          Hozircha sizga munosib raqib topilmadi — O‘yinchilar qidiruvi muvaffaqiyatsiz yakunlandi.
+          <button type="button" class="sp-secondary-btn" style="margin-left:10px;" data-retry-search="1">Qayta qidirish</button>
+        </div>
+      `;
+    }
+
+    const onlineChipsHtml = onlinePlayers.length
+      ? onlinePlayers
+          .map((p) => {
+            const pr = getPlayerRDBZ(p.nick, selectedTc);
+            return `
+              <button type="button" class="sp-online-chip" data-open-invite="${escapeHtml(p.nick)}">
+                <span>🟢 ${escapeHtml(p.nick)}</span>
+                <span style="opacity:.85;">(RD: ${pr.rd} · BZ: ${pr.bz})</span>
+                <span style="color:#fbbf24; font-weight:800;">· Matchga taklif etish</span>
+              </button>
+            `;
+          })
+          .join("")
+      : `<div style="font-size:12px; opacity:.75;">Hozircha saytda boshqa onlayn o‘yinchi ko‘rinmadi. Onlayn o‘yinchi paydo bo‘lgach, ustiga bosib yoki profilidan Matchga taklif etishingiz mumkin.</div>`;
+
+    const sentPending = hub.invites.filter(
+      (i) => i.status === "pending" && slugify(i.from) === slugify(me.nick)
+    );
+    const sentHtml = sentPending.length
+      ? `<div style="margin-top:8px; font-size:12px; color:#fde68a;">📤 Yuborilgan takliflar kutilmoqda: ${sentPending
+          .map((x) => `${escapeHtml(x.to)} (${escapeHtml(x.tc)})`)
+          .join(", ")}</div>`
+      : "";
+
+    let gameHtml = "";
+    if (activeGame && Array.isArray(activeGame.board)) {
+      const turnIsWhite = activeGame.turn === "w";
+      const kingPos = findKing(activeGame.board, turnIsWhite);
+      const inCheck =
+        activeGame.status === "active" && kingPos
+          ? isSquareAttacked(activeGame.board, kingPos[0], kingPos[1], !turnIsWhite)
+          : false;
+
+      const squares = [];
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const piece = activeGame.board[r][c];
+          const isLight = (r + c) % 2 === 0;
+          const isSel = selectedSquare && selectedSquare[0] === r && selectedSquare[1] === c;
+          const isLegal = st.showHints && legalTargets.some(([lr, lc]) => lr === r && lc === c);
+          const isKingInCheck = inCheck && kingPos && kingPos[0] === r && kingPos[1] === c;
+          const isLastMove =
+            activeGame.lastMove &&
+            ((activeGame.lastMove.r1 === r && activeGame.lastMove.c1 === c) ||
+              (activeGame.lastMove.r2 === r && activeGame.lastMove.c2 === c));
+
+          squares.push(`
+            <button
+              type="button"
+              class="sp-sq ${isLight ? "light" : "dark"} ${isSel ? "selected" : ""} ${isLegal ? "legal-dot" : ""} ${isKingInCheck ? "in-check" : ""} ${isLastMove ? "last-move" : ""}"
+              data-sq-r="${r}"
+              data-sq-c="${c}"
+              aria-label="${coordsToAlg(r, c)}"
+            >
+              ${createPieceSvg(piece)}
+              ${st.showCoords && c === 0 ? `<span class="sp-coord">${8 - r}</span>` : ""}
+            </button>
+          `);
+        }
+      }
+
+      const movesListHtml = (activeGame.moves || []).length
+        ? activeGame.moves.map((m, idx) => `<div>${idx + 1}. ${escapeHtml(m)}</div>`).join("")
+        : `<div style="opacity:.65;">Hali yurish qilinmadi. Donani bosing — mumkin bo‘lgan kataklar ko‘rsatiladi.</div>`;
+
+      const rdbzBoxHtml = activeGame.rdbzSummary
+        ? `
+          <div style="margin-top:10px; padding:10px; border-radius:8px; background:rgba(34,197,94,0.14); border:1px solid rgba(34,197,94,0.45); font-size:12px;">
+            <div><strong>${escapeHtml(activeGame.resultText)}</strong></div>
+            <div style="margin-top:4px;">
+              ${escapeHtml(activeGame.rdbzSummary.winner)}: RD ${activeGame.rdbzSummary.winnerRd}
+              (${activeGame.rdbzSummary.winnerRdDelta >= 0 ? "+" : ""}${activeGame.rdbzSummary.winnerRdDelta}) ·
+              BZ ${activeGame.rdbzSummary.winnerBz} (+${activeGame.rdbzSummary.winnerBzDelta})
+            </div>
+            <div>
+              ${escapeHtml(activeGame.rdbzSummary.loser)}: RD ${activeGame.rdbzSummary.loserRd}
+              (${activeGame.rdbzSummary.loserRdDelta >= 0 ? "+" : ""}${activeGame.rdbzSummary.loserRdDelta}) ·
+              BZ ${activeGame.rdbzSummary.loserBz} (+${activeGame.rdbzSummary.loserBzDelta})
+            </div>
+          </div>
+        `
+        : "";
+
+      gameHtml = `
+        <div class="sp-board-wrap">
+          <div>
+            <div class="sp-clocks-bar">
+              <div class="sp-clock-pill ${activeGame.status === "active" && activeGame.turn === "b" ? "active-turn" : ""}">
+                <span>♚ ${escapeHtml(activeGame.black)}</span>
+                <span class="sp-clock-num" id="spClockBlack">${formatClockMs(activeGame.blackMs)}</span>
+              </div>
+              <div class="sp-clock-pill ${activeGame.status === "active" && activeGame.turn === "w" ? "active-turn" : ""}">
+                <span>♔ ${escapeHtml(activeGame.white)}</span>
+                <span class="sp-clock-num" id="spClockWhite">${formatClockMs(activeGame.whiteMs)}</span>
+              </div>
+            </div>
+            <div class="sp-board-frame">
+              <div class="sp-board">${squares.join("")}</div>
+            </div>
+          </div>
+
+          <div class="sp-game-side">
+            <div style="font-size:14px; font-weight:800; color:#fbbf24;">
+              ♟ ${escapeHtml(activeGame.white)} (Oq) vs ${escapeHtml(activeGame.black)} (Qora)
+            </div>
+            <div style="font-size:12px; color:#fde68a; margin-top:4px;">
+              Vaqt nazorati: <strong>${escapeHtml(activeGame.tc)}</strong> ·
+              Navbat: <strong>${activeGame.status === "finished" ? "Tugagan" : activeGame.turn === "w" ? "Oq" : "Qora"}</strong>
+              ${inCheck ? ` · <span style="color:#fca5a5; font-weight:800;">SHOH!</span>` : ""}
+            </div>
+            <div class="sp-moves">${movesListHtml}</div>
+            ${
+              activeGame.status === "active"
+                ? `
+                  <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button type="button" class="sp-secondary-btn" data-game-draw="1">🤝 Durang</button>
+                    <button type="button" class="sp-secondary-btn" data-game-resign="1">🏳 Taslim bo‘lish</button>
+                  </div>
+                `
+                : `
+                  ${rdbzBoxHtml}
+                  <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
+                    <button type="button" class="sp-primary-btn" data-game-rematch="1">↻ Qayta o‘ynash</button>
+                    <button type="button" class="sp-secondary-btn" data-game-close="1">Yopish</button>
+                  </div>
+                `
+            }
+          </div>
+        </div>
+      `;
+    }
+
+    section.innerHTML = `
+      <div class="sp-header">
+        <div>
+          <h2 class="sp-title">♟ O‘ynash — RD va BZ Reyting O‘yinlari</h2>
+          <div class="sp-subtitle">
+            O‘yinchi: <strong>${escapeHtml(me.nick)}</strong> · ${escapeHtml(selectedTc)} ·
+            <strong>RD: ${myRdbz.rd}</strong> · <strong>BZ: ${myRdbz.bz}</strong>
+          </div>
+        </div>
+        <div class="sp-subtitle">Hisob RD va BZ bo‘yicha yuritiladi</div>
+      </div>
+
+      <div class="sp-tc-grid">${tcButtonsHtml}</div>
+
+      <div class="sp-action-row">
+        <button type="button" class="sp-primary-btn" data-start-search="1">
+          🔍 Raqib qidirish (${escapeHtml(selectedTc)})
+        </button>
+      </div>
+
+      ${searchBannerHtml}
+
+      <div class="sp-online-panel">
+        <div class="sp-online-title">🟢 Onlayn o‘yinchilar — Matchga taklif etish</div>
+        <div class="sp-online-list">${onlineChipsHtml}</div>
+        ${sentHtml}
+      </div>
+
+      ${gameHtml}
+    `;
+
+    attachInviteTogglesToOnlinePlayers(onlinePlayers);
+  }
+
+  function bindGlobalClicks() {
+    if (document.body.dataset.synergyAllClicksBound === "1") return;
+    document.body.dataset.synergyAllClicksBound = "1";
+
+    document.addEventListener("click", (e) => {
+      if (e.target.closest("[data-open-settings-menu='1']") || e.target.closest("[data-quick-action='settings']")) {
+        settingsOpen = !settingsOpen;
+        scheduleRunAll(true);
+        return;
+      }
+
+      if (e.target.closest("[data-quick-action='players']")) {
+        const panel = document.querySelector(".sp-online-panel");
+        if (panel) panel.scrollIntoView({ behavior: "smooth", block: "center" });
+        return;
+      }
+
+      if (e.target.closest("[data-quick-action='invites']") || e.target.closest("[data-quick-action='alerts']")) {
+        renderInviteToasts();
+        return;
+      }
+
+      if (e.target.closest("[data-close-settings='1']")) {
+        settingsOpen = false;
+        scheduleRunAll(true);
+        return;
+      }
+
+      const sAction = e.target.closest("[data-s-action]");
+      if (sAction) {
+        const act = sAction.getAttribute("data-s-action");
+        const cur = getSettings();
+        if (act === "all") activeSettingsTab = "all";
+        else if (act === "sidebar") activeSettingsTab = "sidebar";
+        else if (act === "help") activeSettingsTab = "help";
+        else if (act === "lightui") writeSettings({ lightUi: !cur.lightUi });
+        else if (act === "collapse") writeSettings({ sidebarCollapsed: !cur.sidebarCollapsed });
+        else if (act === "logout") {
+          setVal(PLAY_SELF_ID_KEY, "");
+          settingsOpen = false;
+        }
+        scheduleRunAll(true);
+        return;
+      }
+
+      const sToggle = e.target.closest("[data-toggle-setting]");
+      if (sToggle) {
+        const key = sToggle.getAttribute("data-toggle-setting");
+        writeSettings({ [key]: Boolean(sToggle.checked) });
+        return;
+      }
+
+      const tcBtn = e.target.closest("[data-select-tc]");
+      if (tcBtn) {
+        selectedTc = tcBtn.getAttribute("data-select-tc") || "10+0";
+        searchStatus = "idle";
+        lastPlaySig = "";
+        scheduleRunAll(true);
+        return;
+      }
+
+      if (e.target.closest("[data-start-search]") || e.target.closest("[data-retry-search]")) {
+        startMatchmakingSearch(selectedTc);
+        return;
+      }
+
+      const profInviteBtn = e.target.closest(".sp-prof-invite-btn");
+      if (profInviteBtn) {
+        const targetNick = profInviteBtn.getAttribute("data-prof-target");
+        const box = profInviteBtn.closest(`#${PROFILE_INVITE_ID}`);
+        const sel = box ? box.querySelector(".sp-prof-tc-select") : null;
+        const chosenTc = (sel && sel.value) || selectedTc;
+        selectedTc = chosenTc;
+        sendChallengeInvite(targetNick, chosenTc);
+        return;
+      }
+
+      const chipBtn = e.target.closest("[data-open-invite]");
+      if (chipBtn) {
+        sendChallengeInvite(chipBtn.getAttribute("data-open-invite"), selectedTc);
+        return;
+      }
+
+      const inlineSendBtn = e.target.closest(".sp-send-inline-inv");
+      if (inlineSendBtn) {
+        const targetNick = inlineSendBtn.getAttribute("data-target-nick");
+        const box = inlineSendBtn.closest(".sp-inline-challenge");
+        const sel = box ? box.querySelector(".sp-inline-tc") : null;
+        sendChallengeInvite(targetNick, (sel && sel.value) || selectedTc);
+        return;
+      }
+
+      const accBtn = e.target.closest("[data-inv-accept]");
+      if (accBtn) {
+        respondToInvite(accBtn.getAttribute("data-inv-accept"), true);
+        return;
+      }
+
+      const decBtn = e.target.closest("[data-inv-decline]");
+      if (decBtn) {
+        respondToInvite(decBtn.getAttribute("data-inv-decline"), false);
+        return;
+      }
+
+      const sqBtn = e.target.closest("[data-sq-r]");
+      if (sqBtn) {
+        const r = parseInt(sqBtn.getAttribute("data-sq-r"), 10);
+        const c = parseInt(sqBtn.getAttribute("data-sq-c"), 10);
+        const game = getActiveGame();
+        if (!game || game.status !== "active") return;
+
+        const piece = game.board[r][c];
+        const turnIsWhite = game.turn === "w";
+        const castling = game.castling || { K: true, Q: true, k: true, q: true };
+
+        if (selectedSquare) {
+          const [sr, sc] = selectedSquare;
+          if (sr === r && sc === c) {
+            selectedSquare = null;
+            legalTargets = [];
+            lastPlaySig = "";
+            scheduleRunAll(true);
+            return;
+          }
+          if (makeBoardMove(sr, sc, r, c)) return;
+        }
+
+        if (piece && isWhitePiece(piece) === turnIsWhite) {
+          selectedSquare = [r, c];
+          legalTargets = getLegalMovesForSquare(game.board, r, c, turnIsWhite, castling);
+          lastPlaySig = "";
+          scheduleRunAll(true);
+        }
+        return;
+      }
+
+      if (e.target.closest("[data-game-draw]")) {
+        const game = getActiveGame();
+        if (game && game.status === "active") finishGame(game, "draw", "Durang kelishuvi");
+        return;
+      }
+
+      if (e.target.closest("[data-game-resign]")) {
+        const game = getActiveGame();
+        if (game && game.status === "active") finishGame(game, game.turn === "w" ? "b" : "w", "Taslim bo‘lish");
+        return;
+      }
+
+      if (e.target.closest("[data-game-rematch]")) {
+        const game = getActiveGame();
+        if (game) startMatch(game.black, game.white, game.tc);
+        return;
+      }
+
+      if (e.target.closest("[data-game-close]")) {
+        const game = getActiveGame();
+        if (game) setActiveGameForPlayers(game.white, game.black, null);
+        selectedSquare = null;
+        legalTargets = [];
+        lastPlaySig = "";
+        scheduleRunAll(true);
+      }
+    });
+  }
+
+  function runAll() {
+    if (isSyncingDom) return;
+    isSyncingDom = true;
     try {
       injectStyles();
       bindAdminControls();
+      ensureMenuSettingsLink();
+      renderProfileQuickBar();
 
       const standings = getStandingsSnapshot();
       const first = getFirstPlacePlayer();
       const pending = readPendingChamp();
-
       if (pending && first && first.cleanName) {
         const tcToRecord = getActiveTimeControl() || pending.tcCode || "10+0";
-        if (recordChampionTitle(first.cleanName, tcToRecord, first.points)) {
-          writePendingChamp(null);
-        }
+        if (recordChampionTitle(first.cleanName, tcToRecord, first.points)) writePendingChamp(null);
       }
 
       const crown = readCrown();
       let champOwner = readCurrentChampion();
       const hist = readChampHistory();
-
       if (!champOwner) {
         const keys = Object.keys(hist).filter((k) => Array.isArray(hist[k]) && hist[k].length > 0);
         if (keys.length > 0) {
@@ -3603,36 +5017,80 @@ function updatePresenceCountsFromState(stateObj) {
       lockTableBadges(crown, champOwner, hist);
       lockHomeBanner(standings, crown);
       lockProfileHistory(hist);
+      renderPlaySection();
+      renderSettingsSection();
+      renderInviteToasts();
+      renderProfileInvitePanel();
     } catch (_) {
     } finally {
-      isLocking = false;
+      isSyncingDom = false;
     }
   }
 
-  function attachInstantObserver() {
-    if (globalObserver || !document.body) return;
-    globalObserver = new MutationObserver(() => {
-      if (!isLocking) {
-        runInstantLock();
+  function scheduleRunAll(immediate = false) {
+    if (immediate) {
+      if (debounceTimer) {
+        clearTimeout(debounceTimer);
+        debounceTimer = null;
       }
+      if (rafScheduled) return;
+      rafScheduled = true;
+      window.requestAnimationFrame(() => {
+        rafScheduled = false;
+        runAll();
+      });
+      return;
+    }
+
+    if (debounceTimer) return;
+    debounceTimer = setTimeout(() => {
+      debounceTimer = null;
+      if (rafScheduled) return;
+      rafScheduled = true;
+      window.requestAnimationFrame(() => {
+        rafScheduled = false;
+        runAll();
+      });
+    }, 120);
+  }
+
+  function attachObserver() {
+    if (globalObserver || !document.body) return;
+    globalObserver = new MutationObserver((mutations) => {
+      if (isSyncingDom) return;
+      const meaningful = mutations.some((m) => {
+        const t = m.target;
+        if (!t || !t.closest) return true;
+        return !t.closest(`#${PLAY_SECTION_ID}, #${SETTINGS_SECTION_ID}, #${INVITE_TOAST_ID}, #${BANNER_ID}`);
+      });
+      if (meaningful) scheduleRunAll(false);
     });
     globalObserver.observe(document.body, {
       childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["class", "style"]
+      subtree: true
     });
   }
+
+  bindGlobalClicks();
+  pullFromCloudOnce();
+  scheduleRunAll(true);
+  attachObserver();
+
+  if (!clockInterval) clockInterval = setInterval(tickActiveClock, 1000);
+  if (!cloudSyncTimer) cloudSyncTimer = setInterval(pullFromCloudOnce, 3500);
 
   window.addEventListener("hashchange", () => {
     lastBannerHtml = "";
     lastProfileHtml = "";
-    runInstantLock();
+    lastPlaySig = "";
+    scheduleRunAll(true);
   });
 
-  pullFromCloudOnce();
-  runInstantLock();
-  attachInstantObserver();
+  window.addEventListener("storage", () => {
+    lastBannerHtml = "";
+    lastPlaySig = "";
+    scheduleRunAll(true);
+  });
 })();
 </script>
 </body></html>
