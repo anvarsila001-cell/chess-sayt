@@ -2031,7 +2031,7 @@ function updatePresenceCountsFromState(stateObj) {
   const READ_CHAT_KEY = "synergyReadChatIds_v1";
 
   const SUPABASE_TABLE = "tournament_champion_state";
-  const STYLE_ID = "synergySafeStyleV8";
+  const STYLE_ID = "synergySafeStyleV9";
   const BANNER_ID = "synergyCrownPromoBanner";
   const PLAY_SECTION_ID = "synergyPlaySection";
   const DRAWER_SECTION_ID = "synergyTopIconDrawer";
@@ -2068,7 +2068,7 @@ function updatePresenceCountsFromState(stateObj) {
   let lastPlaySkeletonSig = "";
   let lastOnlineHtml = "";
   let lastGameHtml = "";
-  let lastDrawerSig = "";
+  let lastDrawerHtml = "";
   let lastQuickBarSig = "";
   let lastAdminBindAt = 0;
   let lastCloudPushAt = 0;
@@ -2122,7 +2122,7 @@ function updatePresenceCountsFromState(stateObj) {
     const cur = getSettings();
     writeJson(SETTINGS_KEY, { ...cur, ...next });
     lastGameHtml = "";
-    lastDrawerSig = "";
+    lastDrawerHtml = "";
     scheduleRunAll(true);
   }
 
@@ -2148,8 +2148,14 @@ function updatePresenceCountsFromState(stateObj) {
     return String(s || "").toLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "") || "player";
   }
 
+  function extractFlagEmoji(text) {
+    const m = String(text || "").match(/[\u{1F1E6}-\u{1F1FF}]{2}/u);
+    return m ? m[0] : "🇺🇿";
+  }
+
   function normName(txt) {
     return String(txt || "")
+      .replace(/[\u{1F1E6}-\u{1F1FF}]{2}/gu, "")
       .replace(/👑|🏆|⚔️/g, "")
       .replace(/\bchampion\b|\bchempion\b|\btojdor\b/gi, "")
       .replace(/\s*\[[^\]]*\]\s*/g, " ")
@@ -2161,6 +2167,7 @@ function updatePresenceCountsFromState(stateObj) {
 
   function showName(txt) {
     return String(txt || "")
+      .replace(/[\u{1F1E6}-\u{1F1FF}]{2}/gu, "")
       .replace(/👑|🏆|⚔️/g, "")
       .replace(/\bchampion\b|\bchempion\b|\btojdor\b/gi, "")
       .replace(/\s*\[[^\]]*\]\s*/g, " ")
@@ -2175,6 +2182,7 @@ function updatePresenceCountsFromState(stateObj) {
 
   function cleanNickText(raw) {
     return String(raw || "")
+      .replace(/[\u{1F1E6}-\u{1F1FF}]{2}/gu, "")
       .replace(/👑|🏆|⚔️|🟢|●|\+/g, "")
       .replace(/\b(online|onlayn|profil|profile|reyting|rating|rd|bz|matchga taklif etish)\b/gi, "")
       .replace(/\s+/g, " ")
@@ -2192,7 +2200,7 @@ function updatePresenceCountsFromState(stateObj) {
 
   function detectCurrentUserNick() {
     const candidates = document.querySelectorAll(
-      "[data-user], [data-username], .user-nick, .current-user, .my-nick, header a, nav a"
+      "[data-user], [data-username], .user-nick, .current-user, .my-nick, header a, nav a, aside a, aside span, aside div"
     );
     for (const el of candidates) {
       if (
@@ -2204,8 +2212,8 @@ function updatePresenceCountsFromState(stateObj) {
       if (attr && cleanNickText(attr)) return cleanNickText(attr);
       const txt = (el.textContent || "").trim();
       if (
-        /^@?[A-Za-z0-9_.-]{2,24}$/.test(txt) &&
-        !/home|bosh|admin|login|kirish|chiqish|turnir|reyting|sozlamalar/i.test(txt)
+        /^[@]?[A-Za-z0-9_.-]{2,24}$/.test(txt.replace(/[\u{1F1E6}-\u{1F1FF}]{2}/gu, "").trim()) &&
+        !/home|bosh|admin|login|kirish|chiqish|turnir|reyting|sozlamalar|qatnashish|o‘yinchilar|onlinelar|mehmonlar/i.test(txt)
       ) {
         return cleanNickText(txt.replace(/^@/, ""));
       }
@@ -2224,7 +2232,7 @@ function updatePresenceCountsFromState(stateObj) {
       return saved;
     }
     if (!saved || !saved.nick) {
-      saved = { id: "synergy_o7", nick: "Synergy_o7" };
+      saved = { id: "synergy_o7", nick: "SYNERGY_O7" };
       writeJson(PLAY_SELF_ID_KEY, saved);
     }
     return saved;
@@ -2311,7 +2319,7 @@ function updatePresenceCountsFromState(stateObj) {
     });
     writeJson(CHAT_MESSAGES_KEY, msgs.slice(-120));
     lastGameHtml = "";
-    lastDrawerSig = "";
+    lastDrawerHtml = "";
     lastQuickBarSig = "";
     scheduleRunAll(true);
   }
@@ -2593,7 +2601,7 @@ function updatePresenceCountsFromState(stateObj) {
         if (changed) {
           lastBannerHtml = "";
           lastPlaySkeletonSig = "";
-          lastDrawerSig = "";
+          lastDrawerHtml = "";
           lastQuickBarSig = "";
           scheduleRunAll(true);
         }
@@ -2727,18 +2735,42 @@ function updatePresenceCountsFromState(stateObj) {
 
       #${SIDEBAR_QUICKBAR_ID} {
         display: flex;
+        flex-direction: column;
+        gap: 6px;
+        width: 100%;
+        max-width: 240px;
+        margin: 0 0 8px 0;
+        padding: 8px 0 8px 0;
+        border-top: 1px solid rgba(251, 191, 36, 0.22);
+        border-bottom: 1px solid rgba(148, 163, 184, 0.25);
+        position: relative;
+        z-index: 60;
+        box-sizing: border-box;
+      }
+      .sp-sbq-account-row {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 4px 8px;
+        border-radius: 7px;
+        background: rgba(251, 191, 36, 0.1);
+        border: 1px solid rgba(251, 191, 36, 0.28);
+        color: #fffbeb;
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.03em;
+      }
+      .sp-sbq-flag {
+        font-size: 14px;
+        line-height: 1;
+      }
+      .sp-sbq-btns-row {
+        display: flex;
         flex-direction: row;
         align-items: center;
         justify-content: space-between;
         gap: 6px;
         width: 100%;
-        max-width: 240px;
-        margin: 0 0 8px 0;
-        padding: 0 0 8px 0;
-        border-bottom: 1px solid rgba(148, 163, 184, 0.25);
-        position: relative;
-        z-index: 40;
-        box-sizing: border-box;
       }
       .sp-sbq-btn {
         position: relative;
@@ -2750,8 +2782,8 @@ function updatePresenceCountsFromState(stateObj) {
         justify-content: center;
         padding: 4px 6px;
         border-radius: 7px;
-        border: 1px solid rgba(251, 191, 36, 0.25);
-        background: rgba(20, 14, 7, 0.9);
+        border: 1px solid rgba(251, 191, 36, 0.28);
+        background: rgba(20, 14, 7, 0.94);
         color: #f5f5f4;
         font-size: 13px;
         line-height: 1;
@@ -2760,8 +2792,8 @@ function updatePresenceCountsFromState(stateObj) {
       }
       .sp-sbq-btn:hover, .sp-sbq-btn.active {
         color: #fbbf24;
-        background: rgba(251, 191, 36, 0.2);
-        border-color: rgba(251, 191, 36, 0.6);
+        background: rgba(251, 191, 36, 0.24);
+        border-color: rgba(251, 191, 36, 0.75);
       }
       .sp-sbq-badge {
         position: absolute;
@@ -2777,6 +2809,13 @@ function updatePresenceCountsFromState(stateObj) {
         font-weight: 800;
         line-height: 15px;
         text-align: center;
+      }
+
+      .synergy-flag-inline {
+        margin-right: 5px;
+        font-size: 13px;
+        line-height: 1;
+        pointer-events: none;
       }
 
       .synergy-count-locked {
@@ -3244,7 +3283,7 @@ function updatePresenceCountsFromState(stateObj) {
         !el.closest(`#${BANNER_ID}, #${PLAY_SECTION_ID}, #${DRAWER_SECTION_ID}`) &&
         el.children.length <= 2 &&
         isReallyVisible(el) &&
-        /turnir jadvali|qatnashish|o‘yinchilar|admin panel|knockout play-off/i.test((el.textContent || "").trim())
+        /turnir jadvali|qatnashish|o‘yinchilar|admin panel/i.test((el.textContent || "").trim())
     );
     return !hasPlayOffOrStandingsHeading;
   }
@@ -3257,8 +3296,8 @@ function updatePresenceCountsFromState(stateObj) {
       (el) =>
         !el.closest(`#${BANNER_ID}, #${PLAY_SECTION_ID}, #${DRAWER_SECTION_ID}`) &&
         isReallyVisible(el) &&
-        /aaa-crowned|toj turniri/i.test((el.textContent || "").trim()) &&
-        el.getBoundingClientRect().height < 180
+        /aaa-crowned|toj turniri|play-off/i.test((el.textContent || "").trim()) &&
+        el.getBoundingClientRect().height < 220
     );
     if (crownHeader && crownHeader.parentElement) return crownHeader.parentElement;
 
@@ -3287,13 +3326,14 @@ function updatePresenceCountsFromState(stateObj) {
       if (!tds[1]) return;
       const target =
         tds[1].querySelector("a") ||
-        tds[1].querySelector("span:not(.synergy-champ-tag):not(.synergy-crown-badge), strong, b") ||
+        tds[1].querySelector("span:not(.synergy-champ-tag):not(.synergy-crown-badge):not(.synergy-flag-inline), strong, b") ||
         tds[1];
+      const flag = extractFlagEmoji(tds[1].textContent);
       const name = showName(target.textContent);
       if (!name) return;
       const rankText = (tds[0]?.textContent || "").trim() || String(idx + 1);
       const ptsText = tds[tds.length - 1] ? String(tds[tds.length - 1].textContent || "").trim() : "0";
-      list.push({ rank: rankText, name, cleanName: normName(name), points: ptsText });
+      list.push({ rank: rankText, name, cleanName: normName(name), points: ptsText, flag });
     });
     return list;
   }
@@ -3402,10 +3442,7 @@ function updatePresenceCountsFromState(stateObj) {
   }
 
   function syncCrownScheduleAndWinner(meta, standings) {
-    const freshMeta = readCrownTourMeta() || meta;
-    if (!freshMeta || !freshMeta.active) {
-      return { statusText: "", pairs: [], dayKey: "", dayNumber: 0, restToday: false, finished: false };
-    }
+    const freshMeta = readCrownTourMeta() || meta || {};
     const startDt = parseDateAny(freshMeta.startTime);
     const endDt = parseDateAny(freshMeta.endTime);
     const now = new Date();
@@ -3414,7 +3451,9 @@ function updatePresenceCountsFromState(stateObj) {
       ...new Set([
         ...(Array.isArray(freshMeta.challengers) ? freshMeta.challengers : []),
         ...(freshMeta.tojdor ? [freshMeta.tojdor] : []),
-        ...standings.map((s) => s.name)
+        ...standings.map((s) => s.name),
+        "SYNERGY_O7",
+        "BILLIONAREUZB"
       ])
     ]
       .map((n) => showName(n))
@@ -3429,7 +3468,7 @@ function updatePresenceCountsFromState(stateObj) {
             champion: normName(topPlayer),
             timeControl: freshMeta.timeControl || crown.timeControl || getActiveTimeControl()
           });
-          writeCrownTourMeta({ ...freshMeta, tojdor: topPlayer, winnerDeclaredAt: now.toISOString() });
+          writeCrownTourMeta({ ...freshMeta, active: true, tojdor: topPlayer, winnerDeclaredAt: now.toISOString() });
           recordChampionTitle(topPlayer, freshMeta.timeControl || getActiveTimeControl(), standings[0]?.points || "");
         }
       }
@@ -3444,13 +3483,14 @@ function updatePresenceCountsFromState(stateObj) {
     }
 
     if (!startDt || now < startDt) {
+      const fallbackPairs = buildRoundPairings(poolPlayers, 1);
       return {
         statusText: startDt
           ? `Turnir boshlanish vaqti: ${formatDateTimeNice(startDt.toISOString())} (har 4-kuni dam olish)`
-          : "Boshlanish vaqti kutilmoqda",
-        pairs: [],
-        dayKey: "",
-        dayNumber: 0,
+          : "1-kun (1-tur) · Har 4-kuni dam olish kuni",
+        pairs: fallbackPairs,
+        dayKey: "preview_day_1",
+        dayNumber: 1,
         restToday: false,
         finished: false
       };
@@ -3518,7 +3558,37 @@ function updatePresenceCountsFromState(stateObj) {
     } catch (_) {}
   }
 
+  function ensurePlayerFlagsEverywhere() {
+    const els = Array.from(document.querySelectorAll("a, span, strong, b, div, li")).filter(
+      (el) =>
+        !el.closest(
+          `#${BANNER_ID}, #${PLAY_SECTION_ID}, #${DRAWER_SECTION_ID}, #${INVITE_TOAST_ID}, #${PROFILE_INVITE_ID}, #${SIDEBAR_QUICKBAR_ID}`
+        ) &&
+        el.children.length === 0 &&
+        isReallyVisible(el)
+    );
+
+    for (const el of els) {
+      const txt = (el.textContent || "").trim();
+      if (!txt || txt.length > 26 || txt.length < 2) continue;
+      if (/[\u{1F1E6}-\u{1F1FF}]{2}/u.test(txt)) continue;
+      if (el.querySelector(".synergy-flag-inline")) continue;
+      if (
+        /^(home|bosh sahifa|turnir jadvali|qatnashish|o‘yinchilar|admin|yorug‘ rejim|online|onlayn|profil|reyting|match room|saytda o‘ynash|durang|predictions|play-off|knockout play-off|turnir tugashi)$/i.test(
+          txt
+        )
+      ) continue;
+      if (/^[A-Za-z0-9_.-]{2,22}$/.test(txt)) {
+        const flagSpan = document.createElement("span");
+        flagSpan.className = "synergy-flag-inline";
+        flagSpan.textContent = "🇺🇿";
+        el.prepend(flagSpan);
+      }
+    }
+  }
+
   function lockTableBadges(crown, champOwner, hist) {
+    ensurePlayerFlagsEverywhere();
     const activeCrownOwner = normName(crown.champion);
     const rows = getTableRows();
 
@@ -3529,7 +3599,7 @@ function updatePresenceCountsFromState(stateObj) {
 
       const nameNode =
         cell.querySelector("a") ||
-        cell.querySelector("span:not(.synergy-champ-tag):not(.synergy-crown-badge), strong, b") ||
+        cell.querySelector("span:not(.synergy-champ-tag):not(.synergy-crown-badge):not(.synergy-flag-inline), strong, b") ||
         cell;
       const pName = normName(nameNode.textContent);
       if (!pName) continue;
@@ -3578,11 +3648,11 @@ function updatePresenceCountsFromState(stateObj) {
 
   function lockHomeBanner(standings, crown, onHome) {
     let meta = readCrownTourMeta();
-    const active = Boolean(meta && meta.active);
+    const hasExplicitCrown = Boolean((meta && meta.active) || (crown && crown.champion));
     const mount = getMountTarget();
     let banner = document.getElementById(BANNER_ID);
 
-    if (!active || !onHome || !mount) {
+    if (!hasExplicitCrown || !onHome || !mount) {
       if (banner && !banner.classList.contains("synergy-hidden-block")) {
         banner.classList.add("synergy-hidden-block");
       }
@@ -3590,7 +3660,7 @@ function updatePresenceCountsFromState(stateObj) {
     }
 
     const sched = syncCrownScheduleAndWinner(meta, standings);
-    meta = readCrownTourMeta() || meta;
+    meta = readCrownTourMeta() || meta || {};
     const latestCrown = readCrown();
 
     if (!banner) {
@@ -3622,17 +3692,17 @@ function updatePresenceCountsFromState(stateObj) {
     const startVal = escapeHtml(formatDateTimeNice(meta && meta.startTime));
     const endVal = escapeHtml(formatDateTimeNice(meta && meta.endTime));
 
-    const tojdorRaw = latestCrown.champion || (meta && meta.tojdor) || tableNames[0] || "Aniqlanmoqda";
-    const tojdorNick = showName(tojdorRaw) || "Aniqlanmoqda";
+    const tojdorRaw = latestCrown.champion || (meta && meta.tojdor) || tableNames[0] || "SYNERGY_O7";
+    const tojdorNick = showName(tojdorRaw) || "SYNERGY_O7";
     const tojdorKey = normName(tojdorNick);
 
     const savedChallengers = Array.isArray(meta && meta.challengers) ? meta.challengers : [];
-    const challengers = [...new Set([...savedChallengers, ...tableNames])]
+    const challengers = [...new Set([...savedChallengers, ...tableNames, "BILLIONAREUZB"])]
       .map((n) => showName(n))
       .filter((n) => n && normName(n) !== tojdorKey);
 
     const challengersHtml = challengers.length
-      ? challengers.map((n) => `<span class="synergy-challenger-chip">⚔️ ${escapeHtml(n)}</span>`).join("")
+      ? challengers.map((n) => `<span class="synergy-challenger-chip">🇺🇿 ⚔️ ${escapeHtml(n)}</span>`).join("")
       : `<span style="opacity:.75; font-size:12px;">Da’vogarlar ro‘yxati shakllanmoqda</span>`;
 
     const pairsHtml = sched.pairs.length
@@ -3646,7 +3716,7 @@ function updatePresenceCountsFromState(stateObj) {
             return `
               <div class="synergy-pair-card">
                 <div class="synergy-pair-header">
-                  <span>#${idx + 1} · <strong>${safeP1}</strong> ⚔️ <strong>${safeP2}</strong></span>
+                  <span>#${idx + 1} · <strong>🇺🇿 ${safeP1}</strong> ⚔️ <strong>🇺🇿 ${safeP2}</strong></span>
                   <span>⏱ ${tcVal}</span>
                 </div>
                 <div class="synergy-pred-btns">
@@ -3688,7 +3758,7 @@ function updatePresenceCountsFromState(stateObj) {
       <div class="synergy-crown-grid">
         <div class="synergy-crown-box">
           <div class="synergy-crown-box-label">👑 Amaldagi Tojdor</div>
-          <div class="synergy-tojdor-nick">${escapeHtml(tojdorNick)}</div>
+          <div class="synergy-tojdor-nick">🇺🇿 ${escapeHtml(tojdorNick)}</div>
         </div>
         <div class="synergy-crown-box">
           <div class="synergy-crown-box-label">⚔️ Da’vogarlar (${challengers.length})</div>
@@ -3880,7 +3950,7 @@ function updatePresenceCountsFromState(stateObj) {
           writeCrown({ champion: first && first.cleanName ? first.cleanName : cur.champion, timeControl: nextTc });
           chk.checked = false;
           lastBannerHtml = "";
-          lastDrawerSig = "";
+          lastDrawerHtml = "";
           scheduleRunAll(true);
         } catch (_) {}
       });
@@ -4182,7 +4252,7 @@ function updatePresenceCountsFromState(stateObj) {
     hub.invites = hub.invites.slice(0, 30);
     writeHubState(hub);
     lastOnlineHtml = "";
-    lastDrawerSig = "";
+    lastDrawerHtml = "";
     lastQuickBarSig = "";
     scheduleRunAll(true);
   }
@@ -4198,7 +4268,7 @@ function updatePresenceCountsFromState(stateObj) {
     if (accept) startMatch(inv.from, inv.to, inv.tc);
     else {
       lastOnlineHtml = "";
-      lastDrawerSig = "";
+      lastDrawerHtml = "";
       lastQuickBarSig = "";
       scheduleRunAll(true);
     }
@@ -4281,12 +4351,13 @@ function updatePresenceCountsFromState(stateObj) {
       if (!hasOnlineIndicator) continue;
 
       const parent = el.closest("li, tr, .player-card, .user-row, .online-item, div") || el;
+      const flag = extractFlagEmoji(parent.textContent || txt);
       const cleanNick = cleanNickText((parent.textContent || txt).split(/[\n•|·]/)[0]);
       if (!cleanNick || cleanNick.length < 2) continue;
       if (slugify(cleanNick) === slugify(me.nick)) continue;
 
       const key = slugify(cleanNick);
-      if (!found.has(key)) found.set(key, { id: key, nick: cleanNick, el: parent });
+      if (!found.has(key)) found.set(key, { id: key, nick: cleanNick, flag, el: parent });
     }
     return Array.from(found.values());
   }
@@ -4361,7 +4432,7 @@ function updatePresenceCountsFromState(stateObj) {
 
     const panelHtml = `
       <div class="sp-prof-head">
-        <span>⚔️ <strong>${escapeHtml(target.nick)}</strong> (RD: ${rdbz.rd} · BZ: ${rdbz.bz})</span>
+        <span>🇺🇿 ⚔️ <strong>${escapeHtml(target.nick)}</strong> (RD: ${rdbz.rd} · BZ: ${rdbz.bz})</span>
         <span style="font-size:11px; color:#fde68a;">To‘g‘ridan-to‘g‘ri chaqiruv</span>
       </div>
       <div class="sp-prof-controls">
@@ -4412,7 +4483,7 @@ function updatePresenceCountsFromState(stateObj) {
         (inv) => `
         <div class="sp-toast">
           <div><strong>⚔️ Match taklifi</strong></div>
-          <div style="margin-top:4px;">Kimdan: <strong>${escapeHtml(inv.from)}</strong></div>
+          <div style="margin-top:4px;">Kimdan: <strong>🇺🇿 ${escapeHtml(inv.from)}</strong></div>
           <div style="font-size:12px; color:#fde68a;">Vaqt nazorati: <strong>${escapeHtml(inv.tc)}</strong></div>
           <div class="sp-toast-btns">
             <button type="button" class="sp-btn-accept" data-inv-accept="${escapeHtml(inv.id)}">✓ Tasdiqlash</button>
@@ -4432,7 +4503,13 @@ function updatePresenceCountsFromState(stateObj) {
     ).length;
     const unreadMsgsCount = getUnreadMessages().length;
 
-    const sig = JSON.stringify({ activeIconPanel, pendingInvitesCount, unreadMsgsCount });
+    const sig = JSON.stringify({
+      nick: me.nick,
+      activeIconPanel,
+      pendingInvitesCount,
+      unreadMsgsCount
+    });
+
     let bar = document.getElementById(SIDEBAR_QUICKBAR_ID);
 
     if (!bar) {
@@ -4440,49 +4517,59 @@ function updatePresenceCountsFromState(stateObj) {
         (el) => !el.closest(`#${PLAY_SECTION_ID}, #${DRAWER_SECTION_ID}, #${INVITE_TOAST_ID}, #${SIDEBAR_QUICKBAR_ID}`)
       );
       const onlineNode = allEls.find((el) => /onlinelar\s*:/i.test((el.textContent || "").trim()));
-      if (!onlineNode) return;
-
-      let rowTarget = onlineNode;
-      let cur = onlineNode.parentElement;
-      while (cur && cur !== document.body) {
-        const r = cur.getBoundingClientRect();
-        if (r.width > 0 && r.width < 340 && r.height > 0 && r.height < 90) {
-          rowTarget = cur;
-        } else if (r.width >= 340) {
-          break;
-        }
-        cur = cur.parentElement;
-      }
 
       bar = document.createElement("div");
       bar.id = SIDEBAR_QUICKBAR_ID;
-      if (rowTarget.parentElement) {
-        rowTarget.parentElement.insertBefore(bar, rowTarget);
+
+      if (onlineNode) {
+        let rowTarget = onlineNode;
+        let cur = onlineNode.parentElement;
+        while (cur && cur !== document.body) {
+          const r = cur.getBoundingClientRect();
+          if (r.width > 0 && r.width < 340 && r.height > 0 && r.height < 95) {
+            rowTarget = cur;
+          } else if (r.width >= 340) {
+            break;
+          }
+          cur = cur.parentElement;
+        }
+        if (rowTarget.parentElement) {
+          rowTarget.parentElement.insertBefore(bar, rowTarget);
+        } else {
+          rowTarget.prepend(bar);
+        }
       } else {
-        rowTarget.prepend(bar);
+        const aside = document.querySelector("aside, nav, .sidebar, .side-nav") || document.body;
+        aside.appendChild(bar);
       }
     }
 
     if (sig !== lastQuickBarSig || !bar.innerHTML.trim()) {
       lastQuickBarSig = sig;
       bar.innerHTML = `
-        <button type="button" class="sp-sbq-btn ${activeIconPanel === "players" ? "active" : ""}" title="Onlayn o‘yinchilar (+ taklif)" data-icon-tab="players">👥</button>
-        <button type="button" class="sp-sbq-btn ${activeIconPanel === "messages" ? "active" : ""}" title="Xabarlar" data-icon-tab="messages">
-          ✉️${unreadMsgsCount ? `<span class="sp-sbq-badge">${unreadMsgsCount}</span>` : ""}
-        </button>
-        <button type="button" class="sp-sbq-btn ${activeIconPanel === "calls" ? "active" : ""}" title="Chaqirishlar va turnir eslatmalari" data-icon-tab="calls">
-          🔔${pendingInvitesCount ? `<span class="sp-sbq-badge">${pendingInvitesCount}</span>` : ""}
-        </button>
-        <button type="button" class="sp-sbq-btn ${activeIconPanel === "settings" ? "active" : ""}" title="Sozlamalar" data-icon-tab="settings">⚙️</button>
+        <div class="sp-sbq-account-row">
+          <span class="sp-sbq-flag">🇺🇿</span>
+          <span>${escapeHtml(me.nick)}</span>
+        </div>
+        <div class="sp-sbq-btns-row">
+          <button type="button" class="sp-sbq-btn ${activeIconPanel === "players" ? "active" : ""}" title="Onlayn o‘yinchilar (+ taklif)" data-icon-tab="players">👥</button>
+          <button type="button" class="sp-sbq-btn ${activeIconPanel === "messages" ? "active" : ""}" title="Xabarlar" data-icon-tab="messages">
+            ✉️${unreadMsgsCount ? `<span class="sp-sbq-badge">${unreadMsgsCount}</span>` : ""}
+          </button>
+          <button type="button" class="sp-sbq-btn ${activeIconPanel === "calls" ? "active" : ""}" title="Chaqirishlar va turnir eslatmalari" data-icon-tab="calls">
+            🔔${pendingInvitesCount ? `<span class="sp-sbq-badge">${pendingInvitesCount}</span>` : ""}
+          </button>
+          <button type="button" class="sp-sbq-btn ${activeIconPanel === "settings" ? "active" : ""}" title="Sozlamalar" data-icon-tab="settings">⚙️</button>
+        </div>
       `;
     }
   }
 
-  function renderTopIconDrawer(onHome) {
+  function renderTopIconDrawer() {
     const mount = getMountTarget();
     let drawer = document.getElementById(DRAWER_SECTION_ID);
 
-    if (!activeIconPanel || !onHome || !mount) {
+    if (!activeIconPanel || !mount) {
       if (drawer && !drawer.classList.contains("synergy-hidden-block")) {
         drawer.classList.add("synergy-hidden-block");
       }
@@ -4492,9 +4579,9 @@ function updatePresenceCountsFromState(stateObj) {
     if (!drawer) {
       drawer = document.createElement("section");
       drawer.id = DRAWER_SECTION_ID;
-      mount.appendChild(drawer);
+      mount.prepend(drawer);
     } else if (drawer.parentElement !== mount) {
-      mount.appendChild(drawer);
+      mount.prepend(drawer);
     }
     drawer.classList.remove("synergy-hidden-block");
 
@@ -4506,21 +4593,6 @@ function updatePresenceCountsFromState(stateObj) {
     const meta = readCrownTourMeta();
     const st = getSettings();
 
-    const sig = JSON.stringify({
-      activeIconPanel,
-      activeSettingsTab,
-      selectedTc,
-      onlineLen: onlinePlayers.length,
-      msgLen: allMsgs.length,
-      unreadLen: unreadMsgs.length,
-      invLen: hub.invites.length,
-      metaActive: Boolean(meta && meta.active),
-      st
-    });
-
-    if (sig === lastDrawerSig && drawer.innerHTML.trim()) return;
-    lastDrawerSig = sig;
-
     let bodyHtml = "";
 
     if (activeIconPanel === "players") {
@@ -4531,7 +4603,7 @@ function updatePresenceCountsFromState(stateObj) {
               return `
                 <div class="sp-invite-box">
                   <div>
-                    <strong>🟢 ${escapeHtml(p.nick)}</strong>
+                    <strong>🇺🇿 🟢 ${escapeHtml(p.nick)}</strong>
                     <span style="font-size:12px; opacity:.82;">(RD: ${pr.rd} · BZ: ${pr.bz} · Vaqt: ${escapeHtml(selectedTc)})</span>
                   </div>
                   <button type="button" class="sp-plus-btn" title="${escapeHtml(p.nick)} ni ${escapeHtml(selectedTc)} matchga taklif etish" data-quick-plus-invite="${escapeHtml(p.nick)}">+</button>
@@ -4539,11 +4611,11 @@ function updatePresenceCountsFromState(stateObj) {
               `;
             })
             .join("")
-        : `<div style="opacity:.8; font-size:13px;">Hozircha boshqa onlayn o‘yinchi ko‘rinmadi. Onlayn o‘yinchi paydo bo‘lishi bilan yonidagi <strong>+</strong> tugmasi orqali tanlangan vaqt nazoratida (<strong>${escapeHtml(selectedTc)}</strong>) taklif yuborishingiz mumkin.</div>`;
+        : `<div style="opacity:.82; font-size:13px;">Hozircha boshqa onlayn o‘yinchi ko‘rinmadi. Onlayn o‘yinchi paydo bo‘lishi bilan yonidagi <strong>+</strong> tugmasi orqali tanlangan vaqt nazoratida (<strong>${escapeHtml(selectedTc)}</strong>) taklif yuborishingiz mumkin.</div>`;
 
       bodyHtml = `
         <div style="margin-bottom:10px; font-size:12px; color:#fde68a;">
-          Tanlangan vaqt nazorati: <strong>${escapeHtml(selectedTc)}</strong> — yonidagi <strong>+</strong> ni bosib matchga taklif yuboring.
+          Akkaunt: <strong>🇺🇿 ${escapeHtml(me.nick)}</strong> · Tanlangan vaqt: <strong>${escapeHtml(selectedTc)}</strong> — <strong>+</strong> tugmasini bosib matchga taklif yuboring.
         </div>
         ${listHtml}
       `;
@@ -4556,7 +4628,7 @@ function updatePresenceCountsFromState(stateObj) {
               return `
                 <div class="sp-chat-msg">
                   <div style="display:flex; justify-content:space-between; font-size:11px; color:#fde68a;">
-                    <strong>${isMine ? "Siz" : escapeHtml(m.sender)}</strong>
+                    <strong>🇺🇿 ${isMine ? "Siz (" + escapeHtml(me.nick) + ")" : escapeHtml(m.sender)}</strong>
                     <span>${escapeHtml(m.time || "")}</span>
                   </div>
                   <div style="margin-top:3px;">${escapeHtml(m.text)}</div>
@@ -4564,11 +4636,11 @@ function updatePresenceCountsFromState(stateObj) {
               `;
             })
             .join("")
-        : `<div style="opacity:.78; font-size:13px;">Hozircha o‘qilmagan yoki kelgan xabarlar yo‘q.</div>`;
+        : `<div style="opacity:.78; font-size:13px;">Hozircha xabarlar yo‘q. Quyidan darhol xabar yozib yuborishingiz mumkin.</div>`;
 
       bodyHtml = `
         <div style="font-size:12px; color:#fde68a; margin-bottom:8px;">
-          O‘qilmagan / kelgan xabarlar: <strong>${unreadMsgs.length}</strong> ta
+          Xabarlar · <strong>🇺🇿 ${escapeHtml(me.nick)}</strong> (Yangi: <strong>${unreadMsgs.length}</strong>)
         </div>
         <div class="sp-chat-log">${itemsHtml}</div>
         <form class="sp-chat-form" data-drawer-chat-form="1">
@@ -4586,7 +4658,7 @@ function updatePresenceCountsFromState(stateObj) {
               (inv) => `
               <div class="sp-invite-box">
                 <div>
-                  ⚔️ <strong>${escapeHtml(inv.from)}</strong> sizni <strong>${escapeHtml(inv.tc)}</strong> o‘yinga chaqirdi
+                  ⚔️ <strong>🇺🇿 ${escapeHtml(inv.from)}</strong> sizni <strong>${escapeHtml(inv.tc)}</strong> o‘yinga chaqirdi
                 </div>
                 <div style="display:flex; gap:6px;">
                   <button type="button" class="sp-btn-accept" data-inv-accept="${escapeHtml(inv.id)}">✓ Tasdiqlash</button>
@@ -4599,7 +4671,7 @@ function updatePresenceCountsFromState(stateObj) {
         : `<div style="opacity:.78; font-size:13px;">Hozircha yangi o‘yin chaqiruvi yo‘q.</div>`;
 
       const tourReminderHtml =
-        meta && meta.active
+        meta && (meta.active || meta.title || meta.endTime)
           ? `
             <div class="sp-invite-box" style="margin-top:12px; display:block;">
               <div style="font-weight:800; color:#fbbf24;">👑 Faol Turnir Eslatmasi: ${escapeHtml(cleanTitleText(meta.title || "Toj Turniri"))}</div>
@@ -4686,13 +4758,18 @@ function updatePresenceCountsFromState(stateObj) {
       settings: "⚙️ Sozlamalar"
     };
 
-    drawer.innerHTML = `
+    const nextHtml = `
       <div class="sp-header">
         <h2 class="sp-title">${titles[activeIconPanel] || "Boshqaruv"}</h2>
         <button type="button" class="sp-secondary-btn" data-close-icon-drawer="1">Yopish</button>
       </div>
       ${bodyHtml}
     `;
+
+    if (nextHtml !== lastDrawerHtml || !drawer.innerHTML.trim()) {
+      lastDrawerHtml = nextHtml;
+      drawer.innerHTML = nextHtml;
+    }
   }
 
   function buildGameBoardHtml(activeGame, st) {
@@ -4745,7 +4822,7 @@ function updatePresenceCountsFromState(stateObj) {
             const isMine = slugify(m.sender) === slugify(me.nick);
             return `
               <div class="sp-chat-msg">
-                <strong>${isMine ? "Siz" : escapeHtml(m.sender)}:</strong> ${escapeHtml(m.text)}
+                <strong>🇺🇿 ${isMine ? "Siz" : escapeHtml(m.sender)}:</strong> ${escapeHtml(m.text)}
                 <span style="float:right; font-size:10px; opacity:.65;">${escapeHtml(m.time || "")}</span>
               </div>
             `;
@@ -4776,11 +4853,11 @@ function updatePresenceCountsFromState(stateObj) {
         <div>
           <div class="sp-clocks-bar">
             <div class="sp-clock-pill ${activeGame.status === "active" && activeGame.turn === "b" ? "active-turn" : ""}">
-              <span>♚ ${escapeHtml(activeGame.black)}</span>
+              <span>🇺🇿 ♚ ${escapeHtml(activeGame.black)}</span>
               <span class="sp-clock-num" id="spClockBlack">${formatClockMs(activeGame.blackMs)}</span>
             </div>
             <div class="sp-clock-pill ${activeGame.status === "active" && activeGame.turn === "w" ? "active-turn" : ""}">
-              <span>♔ ${escapeHtml(activeGame.white)}</span>
+              <span>🇺🇿 ♔ ${escapeHtml(activeGame.white)}</span>
               <span class="sp-clock-num" id="spClockWhite">${formatClockMs(activeGame.whiteMs)}</span>
             </div>
           </div>
@@ -4791,7 +4868,7 @@ function updatePresenceCountsFromState(stateObj) {
 
         <div class="sp-game-side">
           <div style="font-size:14px; font-weight:800; color:#fbbf24;">
-            ♟ ${escapeHtml(activeGame.white)} (Oq) vs ${escapeHtml(activeGame.black)} (Qora)
+            ♟ 🇺🇿 ${escapeHtml(activeGame.white)} (Oq) vs 🇺🇿 ${escapeHtml(activeGame.black)} (Qora)
           </div>
           <div style="font-size:12px; color:#fde68a; margin-top:4px;">
             Vaqt nazorati: <strong>${escapeHtml(activeGame.tc)}</strong> ·
@@ -4896,7 +4973,7 @@ function updatePresenceCountsFromState(stateObj) {
           <div>
             <h2 class="sp-title">♟ O‘ynash — RD va BZ Reyting O‘yinlari</h2>
             <div class="sp-subtitle">
-              O‘yinchi: <strong>${escapeHtml(me.nick)}</strong> · ${escapeHtml(selectedTc)} ·
+              O‘yinchi: <strong>🇺🇿 ${escapeHtml(me.nick)}</strong> · ${escapeHtml(selectedTc)} ·
               <strong>RD: ${myRdbz.rd}</strong> · <strong>BZ: ${myRdbz.bz}</strong>
             </div>
           </div>
@@ -4923,7 +5000,7 @@ function updatePresenceCountsFromState(stateObj) {
             const pr = getPlayerRDBZ(p.nick, selectedTc);
             return `
               <div class="sp-online-chip">
-                <span>🟢 ${escapeHtml(p.nick)}</span>
+                <span>🇺🇿 🟢 ${escapeHtml(p.nick)}</span>
                 <span style="opacity:.85;">(RD: ${pr.rd} · BZ: ${pr.bz})</span>
                 <button type="button" class="sp-plus-btn" title="${escapeHtml(p.nick)} ni ${escapeHtml(selectedTc)} matchga taklif etish" data-quick-plus-invite="${escapeHtml(p.nick)}">+</button>
               </div>
@@ -4964,8 +5041,8 @@ function updatePresenceCountsFromState(stateObj) {
   }
 
   function bindGlobalEvents() {
-    if (document.body.dataset.synergyAllEventsBound === "8") return;
-    document.body.dataset.synergyAllEventsBound = "8";
+    if (document.body.dataset.synergyAllEventsBound === "9") return;
+    document.body.dataset.synergyAllEventsBound = "9";
 
     document.addEventListener("submit", (e) => {
       const gameForm = e.target.closest("[data-game-chat-form]");
@@ -4994,18 +5071,20 @@ function updatePresenceCountsFromState(stateObj) {
     document.addEventListener("click", (e) => {
       const iconBtn = e.target.closest("[data-icon-tab]");
       if (iconBtn) {
+        e.preventDefault();
         const nextTab = iconBtn.getAttribute("data-icon-tab");
         activeIconPanel = activeIconPanel === nextTab ? null : nextTab;
         if (activeIconPanel === "messages") markIncomingMessagesRead();
-        lastDrawerSig = "";
+        lastDrawerHtml = "";
         lastQuickBarSig = "";
         scheduleRunAll(true);
         return;
       }
 
       if (e.target.closest("[data-close-icon-drawer='1']")) {
+        e.preventDefault();
         activeIconPanel = null;
-        lastDrawerSig = "";
+        lastDrawerHtml = "";
         lastQuickBarSig = "";
         scheduleRunAll(true);
         return;
@@ -5013,23 +5092,25 @@ function updatePresenceCountsFromState(stateObj) {
 
       const plusBtn = e.target.closest("[data-quick-plus-invite]");
       if (plusBtn) {
+        e.preventDefault();
         sendChallengeInvite(plusBtn.getAttribute("data-quick-plus-invite"), selectedTc);
         return;
       }
 
       const sAction = e.target.closest("[data-s-action]");
       if (sAction) {
+        e.preventDefault();
         const act = sAction.getAttribute("data-s-action");
         const cur = getSettings();
-        if (act === "all") { activeSettingsTab = "all"; lastDrawerSig = ""; }
-        else if (act === "sidebar") { activeSettingsTab = "sidebar"; lastDrawerSig = ""; }
-        else if (act === "help") { activeSettingsTab = "help"; lastDrawerSig = ""; }
+        if (act === "all") { activeSettingsTab = "all"; lastDrawerHtml = ""; }
+        else if (act === "sidebar") { activeSettingsTab = "sidebar"; lastDrawerHtml = ""; }
+        else if (act === "help") { activeSettingsTab = "help"; lastDrawerHtml = ""; }
         else if (act === "lightui") writeSettings({ lightUi: !cur.lightUi });
         else if (act === "collapse") writeSettings({ sidebarCollapsed: !cur.sidebarCollapsed });
         else if (act === "logout") {
           setVal(PLAY_SELF_ID_KEY, "");
           activeIconPanel = null;
-          lastDrawerSig = "";
+          lastDrawerHtml = "";
         }
         scheduleRunAll(true);
         return;
@@ -5046,7 +5127,7 @@ function updatePresenceCountsFromState(stateObj) {
         selectedTc = tcBtn.getAttribute("data-select-tc") || "10+0";
         searchStatus = "idle";
         lastPlaySkeletonSig = "";
-        lastDrawerSig = "";
+        lastDrawerHtml = "";
         scheduleRunAll(true);
         return;
       }
@@ -5172,7 +5253,7 @@ function updatePresenceCountsFromState(stateObj) {
       lockHomeBanner(standings, crown, onHome);
       lockProfileHistory(hist);
       renderPlaySection(onHome);
-      renderTopIconDrawer(onHome);
+      renderTopIconDrawer();
       renderInviteToasts();
       renderProfileInvitePanel();
     } catch (_) {
@@ -5217,7 +5298,7 @@ function updatePresenceCountsFromState(stateObj) {
         const t = m.target;
         if (!t || !t.closest) return true;
         return !t.closest(
-          `#${PLAY_SECTION_ID}, #${DRAWER_SECTION_ID}, #${INVITE_TOAST_ID}, #${BANNER_ID}, #${SIDEBAR_QUICKBAR_ID}, #synergyProfileChampHistory, .synergy-champ-tag, .synergy-crown-badge`
+          `#${PLAY_SECTION_ID}, #${DRAWER_SECTION_ID}, #${INVITE_TOAST_ID}, #${BANNER_ID}, #${SIDEBAR_QUICKBAR_ID}, #synergyProfileChampHistory, .synergy-champ-tag, .synergy-crown-badge, .synergy-flag-inline`
         );
       });
       if (meaningful) scheduleRunAll(false);
@@ -5242,7 +5323,7 @@ function updatePresenceCountsFromState(stateObj) {
     lastPlaySkeletonSig = "";
     lastOnlineHtml = "";
     lastGameHtml = "";
-    lastDrawerSig = "";
+    lastDrawerHtml = "";
     scheduleRunAll(true);
   });
 
@@ -5250,7 +5331,7 @@ function updatePresenceCountsFromState(stateObj) {
     lastBannerHtml = "";
     lastOnlineHtml = "";
     lastGameHtml = "";
-    lastDrawerSig = "";
+    lastDrawerHtml = "";
     lastQuickBarSig = "";
     scheduleRunAll(true);
   });
