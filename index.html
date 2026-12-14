@@ -5127,25 +5127,25 @@ function updatePresenceCountsFromState(stateObj) {
         homeBtn.insertAdjacentElement("afterend", navBtn);
       }
     const qatnashishBtn = Array.from(document.querySelectorAll("a, button, div, span, li")).find(
-      (el) => !el.closest(`#${PLAY_SECTION_ID}, #${DRAWER_SECTION_ID}, #${SIDEBAR_QUICKBAR_ID}, #${SIDEBAR_PLAY_BTN_ID}`) &&
-        /^\s*qatnashish\s*$/i.test((el.textContent || "").trim())
-    );
-    const qatnashishRow = qatnashishBtn
-      ? (qatnashishBtn.closest("li, a, button, div") || qatnashishBtn)
-      : null;
+  (el) => !el.closest(`#${PLAY_SECTION_ID}, #${DRAWER_SECTION_ID}, #${SIDEBAR_QUICKBAR_ID}, #${SIDEBAR_PLAY_BTN_ID}`) &&
+  /^\s*qatnashish\s*$/i.test((el.textContent || "").trim())
+);
+const qatnashishRow = qatnashishBtn
+  ? (qatnashishBtn.closest("li, a, button, div") || qatnashishBtn)
+  : null;
 
-    if (qatnashishRow && qatnashishRow.parentElement) {
-      if (qatnashishRow.nextElementSibling !== navBtn) {
-        qatnashishRow.insertAdjacentElement("afterend", navBtn);
-      }
-    } else if (standingsBtn && standingsBtn.parentElement) {
-      if (standingsBtn.nextElementSibling !== navBtn) {
-        standingsBtn.insertAdjacentElement("afterend", navBtn);
-      }
-    } else {
-      const aside = document.querySelector("aside, nav, .sidebar, .side-nav") || document.body;
-      if (navBtn.parentElement !== aside) aside.appendChild(navBtn);
-    }
+if (qatnashishRow && qatnashishRow.parentElement) {
+  if (qatnashishRow.nextElementSibling !== navBtn) {
+    qatnashishRow.insertAdjacentElement("afterend", navBtn);
+  }
+} else if (standingsBtn && standingsBtn.parentElement) {
+  if (standingsBtn.nextElementSibling !== navBtn) {
+    standingsBtn.insertAdjacentElement("afterend", navBtn);
+  }
+} else {
+  const aside = document.querySelector("aside, nav, .sidebar, .side-nav") || document.body;
+  if (navBtn.parentElement !== aside) aside.appendChildChild(navBtn);
+}
     if (!section) {
       section = document.createElement("section");
       section.id = PLAY_SECTION_ID;
@@ -5575,29 +5575,28 @@ function updatePresenceCountsFromState(stateObj) {
   }
 
  function attachObserver() {
-    if (globalObserver || !document.body) return;
-    globalObserver = new MutationObserver((mutations) => {
-      if (isSyncingDom) return;
-      const hasRealNewNode = mutations.some((m) => {
-        if (m.type !== "childList" || !m.addedNodes.length) return false;
-        return Array.from(m.addedNodes).some((n) => {
-          if (!n || n.nodeType !== 1) return false;
-          if (n.closest && n.closest(`#${BANNER_ID}, #${PLAY_SECTION_ID}, #${DRAWER_SECTION_ID}, #${SIDEBAR_QUICKBAR_ID}, #${SIDEBAR_PLAY_BTN_ID}, .synergy-champ-tag, .synergy-crown-badge`)) {
-            return false;
-          }
-          return true;
-        });
+  if (globalObserver || !document.body) return;
+  globalObserver = new MutationObserver((mutations) => {
+    if (isSyncingDom) return;
+    const hasRealNewNode = mutations.some((m) => {
+      if (m.type !== "childList" || !m.addedNodes.length) return false;
+      return Array.from(m.addedNodes).some((n) => {
+        if (!n || n.nodeType !== 1) return false;
+        if (n.closest && n.closest(`#${BANNER_ID}, #${PLAY_SECTION_ID}, #${DRAWER_SECTION_ID}, #${SIDEBAR_QUICKBAR_ID}, #${SIDEBAR_PLAY_BTN_ID}`)) {
+          return false;
+        }
+        return true;
       });
-      if (!hasRealNewNode) return;
-      if (debounceTimer) clearTimeout(debounceTimer);
-      debounceTimer = setTimeout(() => {
-        debounceTimer = null;
-        runAll();
-      }, 600);
     });
-    globalObserver.observe(document.body, { childList: true, subtree: true });
-  }
-
+    if (!hasRealNewNode) return;
+    if (debounceTimer) clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => {
+      debounceTimer = null;
+      runAll();
+    }, 600);
+  });
+  globalObserver.observe(document.body, { childList: true, subtree: true });
+}
   bindGlobalEvents();
   pullFromCloudOnce();
   runAll();
@@ -5630,6 +5629,7 @@ function updatePresenceCountsFromState(stateObj) {
   });
 
   window.__synergyCleanCleanup = () => {
+   window.__synergyCleanCleanup = () => {
     if (globalObserver) globalObserver.disconnect();
     if (clockInterval) clearInterval(clockInterval);
     if (cloudSyncTimer) clearInterval(cloudSyncTimer);
