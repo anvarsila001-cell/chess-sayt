@@ -2697,8 +2697,10 @@ function updatePresenceCountsFromState(stateObj) {
     return maxRight > 0 ? maxRight : 248;
   }
 
-  function syncDrawerAndPlayPosition() {
+    function syncDrawerAndPlayPosition() {
     const sbLeft = measureSidebarRightEdge();
+    // Faqat 2px dan ko'proq o'zgarsa yangila, aks holda sahifa siljib miltillaydi
+    if (Math.abs(sbLeft - lastSidebarLeftPx) < 2) return;
     lastSidebarLeftPx = sbLeft;
     document.documentElement.style.setProperty("--synergy-sb-left", `${sbLeft}px`);
   }
@@ -2796,29 +2798,13 @@ function updatePresenceCountsFromState(stateObj) {
       ${lightUiCss}
       ${collapseCss}
 
-      #${SIDEBAR_PLAY_BTN_ID} {
-        display: flex !important;
-        align-items: center;
-        gap: 10px;
-        width: 100%;
-        margin: 4px 0;
-        padding: 10px 14px;
-        border-radius: 9px;
-        border: 1px solid rgba(251, 191, 36, 0.45);
-        background: rgba(251, 191, 36, 0.10);
-        color: #f5f5f4;
-        font-size: 13px;
-        font-weight: 800;
-        cursor: pointer;
-        text-align: left;
-        box-sizing: border-box;
-        position: relative;
-        z-index: 50;
+           #${SIDEBAR_PLAY_BTN_ID} {
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
       }
-      #${SIDEBAR_PLAY_BTN_ID}:hover, #${SIDEBAR_PLAY_BTN_ID}.active {
-        background: rgba(251, 191, 36, 0.25);
-        border-color: #fbbf24;
-        color: #fbbf24;
+      #${SIDEBAR_PLAY_BTN_ID}.active {
+        background: rgba(251, 191, 36, 0.15) !important;
       }
 
       #${SIDEBAR_QUICKBAR_ID} {
@@ -5111,11 +5097,17 @@ function updatePresenceCountsFromState(stateObj) {
     let navBtn = document.getElementById(SIDEBAR_PLAY_BTN_ID);
     let section = document.getElementById(PLAY_SECTION_ID);
 
-    if (!navBtn) {
+        if (!navBtn) {
       navBtn = document.createElement("button");
       navBtn.type = "button";
       navBtn.id = SIDEBAR_PLAY_BTN_ID;
       navBtn.setAttribute("data-toggle-play-tab", "1");
+      // Bosh sahifa tugmasining ko'rinishini nusxalash - birdek turishi uchun
+      if (homeBtn) {
+        navBtn.className = homeBtn.className;
+        // O'zimizning ID class ini ham saqlab qolamiz
+        navBtn.classList.add("synergy-play-nav-btn");
+      }
     }
     navBtn.classList.remove("synergy-hidden-block");
     navBtn.classList.toggle("active", playTabOpen);
