@@ -2035,7 +2035,7 @@ function updatePresenceCountsFromState(stateObj) {
   const READ_CHAT_KEY = "synergyReadChatIds_v6";
 
   const SUPABASE_TABLE = "tournament_champion_state";
-  const STYLE_ID = "synergyFinalStyleV18";
+  const STYLE_ID = "synergyFinalStyleV22";
   const BANNER_ID = "synergyCrownPromoBanner";
   const PLAY_SECTION_ID = "synergyPlaySection";
   const DRAWER_SECTION_ID = "synergyTopIconDrawer";
@@ -2044,20 +2044,9 @@ function updatePresenceCountsFromState(stateObj) {
   const SIDEBAR_QUICKBAR_ID = "synergySidebarQuickBar";
   const SIDEBAR_PLAY_BTN_ID = "synergySidebarPlayNavBtn";
 
+  const DEFAULT_SELF_NICK = "Synergy_o7";
   const INITIAL_RD = 1000;
   const INITIAL_BZ = 1000;
-
-  try {
-    [
-      "synergyPlayRDBZ_v1",
-      "synergyPlayRDBZ_v2",
-      "synergyPlayRDBZ_v3",
-      "synergyPlayRDBZ_v4_1000",
-      "synergyPlayRDBZ_v5_1000"
-    ].forEach((oldK) => {
-      window.localStorage.removeItem(oldK);
-    });
-  } catch (_) {}
 
   const TIME_CONTROLS = [
     { code: "10+0", label: "Rapid 10 min", sub: "10+0" },
@@ -2224,15 +2213,29 @@ function updatePresenceCountsFromState(stateObj) {
     return String(raw || "").replace(/^\s*\/\s*/, "").trim();
   }
 
+  function isSiteBrandName(val) {
+    const compact = String(val || "").replace(/[^a-zA-Z0-9]+/g, "").toLowerCase();
+    return (
+      !compact ||
+      compact === "aaa" ||
+      compact === "chessleague" ||
+      compact === "aaachessleague" ||
+      compact === "uzaaa" ||
+      compact === "uzaaachessleague" ||
+      compact === "home" ||
+      compact === "admin"
+    );
+  }
+
   function cleanNickText(raw) {
-    return stripUzWords(raw)
+    const s = stripUzWords(raw)
       .replace(/👑|🏆|⚔️|🟢|●|\+/g, "")
       .replace(/\b(online|onlayn|offline|offlayn|rapid|blitz|profil|profile|reyting|rating|rd|bz|matchga taklif etish)\b/gi, "")
-      .replace(/^\d+/, "")
-      .replace(/\d+$/, "")
       .replace(/\s+/g, " ")
       .trim()
-      .slice(0, 26);
+      .slice(0, 28);
+    if (!s || isSiteBrandName(s)) return "";
+    return s;
   }
 
   function escapeHtml(str) {
@@ -2245,7 +2248,7 @@ function updatePresenceCountsFromState(stateObj) {
 
   function detectCurrentUserNick() {
     const candidates = document.querySelectorAll(
-      "[data-user], [data-username], [data-nick], .user-nick, .current-user, .my-nick, .username, .nickname, header a, header span, nav a, nav span, nav div, aside a, aside span, aside div"
+      "[data-user], [data-username], [data-nick], .user-nick, .current-user, .my-nick, .username, .nickname"
     );
     for (const el of candidates) {
       if (
@@ -2253,26 +2256,20 @@ function updatePresenceCountsFromState(stateObj) {
           `#${BANNER_ID}, #${PLAY_SECTION_ID}, #${DRAWER_SECTION_ID}, #${INVITE_TOAST_ID}, #${PROFILE_INVITE_ID}, #${SIDEBAR_QUICKBAR_ID}, #${SIDEBAR_PLAY_BTN_ID}`
         )
       ) continue;
+
       const attr =
         el.getAttribute("data-user") ||
         el.getAttribute("data-username") ||
         el.getAttribute("data-nick");
-      if (attr && cleanNickText(attr)) return cleanNickText(attr);
-
-      const raw = (el.textContent || "").trim();
-      const uzPrefixed = raw.match(/^(?:[\u{1F1E6}-\u{1F1FF}]{2}\s*|\buz\s+)([A-Za-z0-9_.-]{2,24})$/iu);
-      if (uzPrefixed && uzPrefixed[1]) {
-        const nick = cleanNickText(uzPrefixed[1]);
-        if (nick && !/^(aaa|chessleague|home|admin)$/i.test(nick)) return nick;
+      if (attr) {
+        const n = cleanNickText(attr);
+        if (n) return n;
       }
 
-      const cleaned = stripUzWords(raw);
-      if (
-        /^[@]?[A-Za-z0-9_.-]{2,24}$/.test(cleaned) &&
-        !/home|bosh|admin|login|kirish|chiqish|turnir|reyting|sozlamalar|qatnashish|o‘yinchilar|onlinelar|mehmonlar|chessleague|yorug‘|rejim/i.test(cleaned)
-      ) {
-        const n = cleanNickText(cleaned.replace(/^@/, ""));
-        if (n && n.toLowerCase() !== "aaa") return n;
+      const raw = (el.textContent || "").trim();
+      if (raw && /^[A-Za-z0-9_.-]{2,26}$/.test(stripUzWords(raw))) {
+        const nick = cleanNickText(raw);
+        if (nick) return nick;
       }
     }
     return "";
@@ -2280,16 +2277,20 @@ function updatePresenceCountsFromState(stateObj) {
 
   function getSelfPlayer() {
     let saved = readJson(PLAY_SELF_ID_KEY, null);
+    if (saved && isSiteBrandName(saved.nick)) {
+      saved = null;
+      setVal(PLAY_SELF_ID_KEY, "");
+    }
     const detected = detectCurrentUserNick();
     if (detected) {
-      if (!saved || saved.nick !== detected) {
+      if (!saved || normName(saved.nick) !== normName(detected)) {
         saved = { id: slugify(detected), nick: detected };
         writeJson(PLAY_SELF_ID_KEY, saved);
       }
       return saved;
     }
     if (saved && saved.nick) return saved;
-    return { id: "player", nick: "synergy_o" };
+    return { id: slugify(DEFAULT_SELF_NICK), nick: DEFAULT_SELF_NICK };
   }
 
   function getPlayerRDBZ(nick, tc) {
@@ -2837,14 +2838,14 @@ function updatePresenceCountsFromState(stateObj) {
         display: flex;
         align-items: center;
         gap: 7px;
-        padding: 5px 8px;
+        padding: 6px 9px;
         border-radius: 7px;
-        background: rgba(251, 191, 36, 0.12);
-        border: 1px solid rgba(251, 191, 36, 0.3);
+        background: rgba(251, 191, 36, 0.14);
+        border: 1px solid rgba(251, 191, 36, 0.36);
         color: #fffbeb;
         font-size: 12px;
         font-weight: 800;
-        letter-spacing: 0.03em;
+        letter-spacing: 0.02em;
       }
       .sp-sbq-flag {
         font-size: 14px;
@@ -2897,7 +2898,6 @@ function updatePresenceCountsFromState(stateObj) {
         text-align: center;
       }
 
-      /* Chap menyu ko'ringan holda qolgan butun ekran maydonini to'liq egallaydi */
       #${DRAWER_SECTION_ID}, #${PLAY_SECTION_ID} {
         position: fixed !important;
         top: 0 !important;
@@ -3613,9 +3613,7 @@ function updatePresenceCountsFromState(stateObj) {
       ...new Set([
         ...(Array.isArray(freshMeta.challengers) ? freshMeta.challengers : []),
         ...(freshMeta.tojdor ? [freshMeta.tojdor] : []),
-        ...standings.map((s) => s.name),
-        "SYNERGY_O7",
-        "BILLIONAREUZB"
+        ...standings.map((s) => s.name)
       ])
     ]
       .map((n) => showName(n))
@@ -3720,34 +3718,7 @@ function updatePresenceCountsFromState(stateObj) {
     } catch (_) {}
   }
 
-  function ensurePlayerFlagsEverywhere() {
-    const els = Array.from(document.querySelectorAll("a, span, strong, b, div, li")).filter(
-      (el) =>
-        !el.closest(
-          `#${BANNER_ID}, #${PLAY_SECTION_ID}, #${DRAWER_SECTION_ID}, #${INVITE_TOAST_ID}, #${PROFILE_INVITE_ID}, #${SIDEBAR_QUICKBAR_ID}, #${SIDEBAR_PLAY_BTN_ID}`
-        ) &&
-        el.children.length === 0 &&
-        isReallyVisible(el)
-    );
-
-    for (const el of els) {
-      const raw = (el.textContent || "").trim();
-      const cleaned = stripUzWords(raw);
-      if (!cleaned || cleaned.length > 26 || cleaned.length < 2) continue;
-      if (
-        /^(home|bosh sahifa|turnir jadvali|qatnashish|o‘yinchilar|admin|yorug‘ rejim|online|onlayn|profil|reyting|match room|saytda o‘ynash|durang|predictions|play-off|knockout play-off|turnir tugashi)$/i.test(
-          cleaned
-        )
-      ) continue;
-      if (/^[A-Za-z0-9_.-]{2,22}$/.test(cleaned)) {
-        const expected = `🇺🇿 ${cleaned}`;
-        if (el.textContent !== expected) el.textContent = expected;
-      }
-    }
-  }
-
   function lockTableBadges(crown, champOwner, hist) {
-    ensurePlayerFlagsEverywhere();
     const activeCrownOwner = normName(crown.champion);
     const rows = getTableRows();
 
@@ -3831,12 +3802,12 @@ function updatePresenceCountsFromState(stateObj) {
     const startVal = escapeHtml(formatDateTimeNice(meta && meta.startTime));
     const endVal = escapeHtml(formatDateTimeNice(meta && meta.endTime));
 
-    const tojdorRaw = latestCrown.champion || (meta && meta.tojdor) || tableNames[0] || "SYNERGY_O7";
-    const tojdorNick = showName(tojdorRaw) || "SYNERGY_O7";
+    const tojdorRaw = latestCrown.champion || (meta && meta.tojdor) || tableNames[0] || DEFAULT_SELF_NICK;
+    const tojdorNick = showName(tojdorRaw) || DEFAULT_SELF_NICK;
     const tojdorKey = normName(tojdorNick);
 
     const savedChallengers = Array.isArray(meta && meta.challengers) ? meta.challengers : [];
-    const challengers = [...new Set([...savedChallengers, ...tableNames, "BILLIONAREUZB"])]
+    const challengers = [...new Set([...savedChallengers, ...tableNames])]
       .map((n) => showName(n))
       .filter((n) => n && normName(n) !== tojdorKey);
 
@@ -3857,7 +3828,7 @@ function updatePresenceCountsFromState(stateObj) {
       lastBannerContentKey = contentKey;
 
       const challengersHtml = challengers.length
-        ? challengers.map((n) => `<span class="synergy-challenger-chip">🇺🇿 ⚔️ ${escapeHtml(n)}</span>`).join("")
+        ? challengers.map((n) => `<span class="synergy-challenger-chip">⚔️ ${escapeHtml(n)}</span>`).join("")
         : `<span style="opacity:.75; font-size:12px;">Da’vogarlar ro‘yxati shakllanmoqda</span>`;
 
       const pairsHtml = sched.pairs.length
@@ -3871,7 +3842,7 @@ function updatePresenceCountsFromState(stateObj) {
               return `
                 <div class="synergy-pair-card">
                   <div class="synergy-pair-header">
-                    <span>#${idx + 1} · <strong>🇺🇿 ${safeP1}</strong> ⚔️ <strong>🇺🇿 ${safeP2}</strong></span>
+                    <span>#${idx + 1} · <strong>${safeP1}</strong> ⚔️ <strong>${safeP2}</strong></span>
                     <span>⏱ ${tcVal}</span>
                   </div>
                   <div class="synergy-pred-btns">
@@ -3913,7 +3884,7 @@ function updatePresenceCountsFromState(stateObj) {
         <div class="synergy-crown-grid">
           <div class="synergy-crown-box">
             <div class="synergy-crown-box-label">👑 Amaldagi Tojdor</div>
-            <div class="synergy-tojdor-nick">🇺🇿 ${escapeHtml(tojdorNick)}</div>
+            <div class="synergy-tojdor-nick">${escapeHtml(tojdorNick)}</div>
           </div>
           <div class="synergy-crown-box">
             <div class="synergy-crown-box-label">⚔️ Da’vogarlar (${challengers.length})</div>
@@ -4596,7 +4567,7 @@ function updatePresenceCountsFromState(stateObj) {
 
     const panelHtml = `
       <div class="sp-prof-head">
-        <span>🇺🇿 ⚔️ <strong>${escapeHtml(target.nick)}</strong> (RD: ${rdbz.rd} · BZ: ${rdbz.bz})</span>
+        <span>⚔️ <strong>${escapeHtml(target.nick)}</strong> (RD: ${rdbz.rd} · BZ: ${rdbz.bz})</span>
         <span style="font-size:11px; color:#fde68a;">To‘g‘ridan-to‘g‘ri chaqiruv</span>
       </div>
       <div class="sp-prof-controls">
@@ -4647,7 +4618,7 @@ function updatePresenceCountsFromState(stateObj) {
         (inv) => `
         <div class="sp-toast">
           <div><strong>⚔️ Match taklifi</strong></div>
-          <div style="margin-top:4px;">Kimdan: <strong>🇺🇿 ${escapeHtml(inv.from)}</strong></div>
+          <div style="margin-top:4px;">Kimdan: <strong>${escapeHtml(inv.from)}</strong></div>
           <div style="font-size:12px; color:#fde68a;">Vaqt nazorati: <strong>${escapeHtml(inv.tc)}</strong></div>
           <div class="sp-toast-btns">
             <button type="button" class="sp-btn-accept" data-inv-accept="${escapeHtml(inv.id)}">✓ Tasdiqlash</button>
@@ -4661,14 +4632,15 @@ function updatePresenceCountsFromState(stateObj) {
 
   function ensureSidebarQuickBarBelowOnline() {
     const me = getSelfPlayer();
+    const selfNick = me.nick || DEFAULT_SELF_NICK;
     const hub = readHubState();
     const pendingInvitesCount = hub.invites.filter(
-      (i) => i.status === "pending" && slugify(i.to) === slugify(me.nick)
+      (i) => i.status === "pending" && slugify(i.to) === slugify(selfNick)
     ).length;
     const unreadMsgsCount = getUnreadMessages().length;
 
     const sig = JSON.stringify({
-      nick: me.nick,
+      nick: selfNick,
       activeIconPanel,
       pendingInvitesCount,
       unreadMsgsCount
@@ -4709,7 +4681,7 @@ function updatePresenceCountsFromState(stateObj) {
       bar.innerHTML = `
         <div class="sp-sbq-account-row">
           <span class="sp-sbq-flag">🇺🇿</span>
-          <span>${escapeHtml(me.nick)}</span>
+          <span>${escapeHtml(selfNick)}</span>
         </div>
         <div class="sp-sbq-btns-row">
           <button type="button" class="sp-sbq-btn ${activeIconPanel === "players" ? "active" : ""}" title="Onlayn o‘yinchilar" data-icon-tab="players">👥</button>
@@ -4786,7 +4758,7 @@ function updatePresenceCountsFromState(stateObj) {
               return `
                 <div class="sp-invite-box">
                   <div>
-                    <strong>🇺🇿 🟢 ${escapeHtml(p.nick)}</strong>
+                    <strong>🟢 ${escapeHtml(p.nick)}</strong>
                     <span style="font-size:12px; opacity:.82;">(RD: ${pr.rd} · BZ: ${pr.bz} · Vaqt: ${escapeHtml(selectedTc)})</span>
                   </div>
                   <button type="button" class="sp-plus-btn" title="${escapeHtml(p.nick)} ni ${escapeHtml(selectedTc)} matchga taklif etish" data-quick-plus-invite="${escapeHtml(p.nick)}">+ Matchga taklif etish</button>
@@ -4815,7 +4787,7 @@ function updatePresenceCountsFromState(stateObj) {
               return `
                 <div class="sp-chat-msg">
                   <div style="display:flex; justify-content:space-between; font-size:11px; color:#fde68a;">
-                    <strong>🇺🇿 ${isMine ? "Siz (" + escapeHtml(me.nick) + ")" : escapeHtml(m.sender)}</strong>
+                    <strong>${isMine ? "Siz (" + escapeHtml(me.nick) + ")" : escapeHtml(m.sender)}</strong>
                     <span>${escapeHtml(m.time || "")}</span>
                   </div>
                   <div style="margin-top:3px;">${escapeHtml(m.text)}</div>
@@ -4845,7 +4817,7 @@ function updatePresenceCountsFromState(stateObj) {
               (inv) => `
               <div class="sp-invite-box">
                 <div>
-                  ⚔️ <strong>🇺🇿 ${escapeHtml(inv.from)}</strong> sizni <strong>${escapeHtml(inv.tc)}</strong> o‘yinga chaqirdi
+                  ⚔️ <strong>${escapeHtml(inv.from)}</strong> sizni <strong>${escapeHtml(inv.tc)}</strong> o‘yinga chaqirdi
                 </div>
                 <div style="display:flex; gap:6px;">
                   <button type="button" class="sp-btn-accept" data-inv-accept="${escapeHtml(inv.id)}">✓ Tasdiqlash</button>
@@ -4938,7 +4910,7 @@ function updatePresenceCountsFromState(stateObj) {
             <div style="line-height:1.6;">
               • <strong>RD va BZ:</strong> Barchada 1000 dan boshlanadi va har o‘yin natijasiga qarab yangilanadi.<br>
               • <strong>Toj turniri:</strong> Har 4-kuni dam olish kuni; qolgan kunlarda avtomatik juftliklar va ovoz berish (prediction) ishlaydi.<br>
-              • <strong>O‘ynash bo‘limi:</strong> Chap menyuda <em>Bosh sahifa</em>dan keyin (<em>Turnir jadvali</em> ustida) <strong>♟ O‘ynash</strong> tugmasi orqali ochiladi.
+              • <strong>O‘ynash bo‘limi:</strong> Chap menyuda <em>Bosh sahifa</em> va <em>Turnir jadvali</em> o‘rtasida <strong>♟ O‘ynash</strong> tugmasi orqali ochiladi.
             </div>
           </div>
         `;
@@ -5044,7 +5016,7 @@ function updatePresenceCountsFromState(stateObj) {
             const isMine = slugify(m.sender) === slugify(me.nick);
             return `
               <div class="sp-chat-msg">
-                <strong>🇺🇿 ${isMine ? "Siz" : escapeHtml(m.sender)}:</strong> ${escapeHtml(m.text)}
+                <strong>${isMine ? "Siz" : escapeHtml(m.sender)}:</strong> ${escapeHtml(m.text)}
                 <span style="float:right; font-size:10px; opacity:.65;">${escapeHtml(m.time || "")}</span>
               </div>
             `;
@@ -5075,11 +5047,11 @@ function updatePresenceCountsFromState(stateObj) {
         <div>
           <div class="sp-clocks-bar">
             <div class="sp-clock-pill ${activeGame.status === "active" && activeGame.turn === "b" ? "active-turn" : ""}">
-              <span>🇺🇿 ♚ ${escapeHtml(activeGame.black)}</span>
+              <span>♚ ${escapeHtml(activeGame.black)}</span>
               <span class="sp-clock-num" id="spClockBlack">${formatClockMs(activeGame.blackMs)}</span>
             </div>
             <div class="sp-clock-pill ${activeGame.status === "active" && activeGame.turn === "w" ? "active-turn" : ""}">
-              <span>🇺🇿 ♔ ${escapeHtml(activeGame.white)}</span>
+              <span>♔ ${escapeHtml(activeGame.white)}</span>
               <span class="sp-clock-num" id="spClockWhite">${formatClockMs(activeGame.whiteMs)}</span>
             </div>
           </div>
@@ -5090,7 +5062,7 @@ function updatePresenceCountsFromState(stateObj) {
 
         <div class="sp-game-side">
           <div style="font-size:14px; font-weight:800; color:#fbbf24;">
-            ♟ 🇺🇿 ${escapeHtml(activeGame.white)} (Oq) vs 🇺🇿 ${escapeHtml(activeGame.black)} (Qora)
+            ♟ ${escapeHtml(activeGame.white)} (Oq) vs ${escapeHtml(activeGame.black)} (Qora)
           </div>
           <div style="font-size:12px; color:#fde68a; margin-top:4px;">
             Vaqt nazorati: <strong>${escapeHtml(activeGame.tc)}</strong> ·
@@ -5146,7 +5118,11 @@ function updatePresenceCountsFromState(stateObj) {
     navBtn.classList.toggle("active", playTabOpen);
     navBtn.textContent = "♟ O‘ynash";
 
-    if (homeBtn && homeBtn.parentElement) {
+    if (homeBtn && homeBtn.parentElement && standingsBtn && standingsBtn.parentElement === homeBtn.parentElement) {
+      if (homeBtn.nextElementSibling !== navBtn) {
+        homeBtn.insertAdjacentElement("afterend", navBtn);
+      }
+    } else if (homeBtn && homeBtn.parentElement) {
       if (homeBtn.nextElementSibling !== navBtn) {
         homeBtn.insertAdjacentElement("afterend", navBtn);
       }
@@ -5156,7 +5132,7 @@ function updatePresenceCountsFromState(stateObj) {
       }
     } else {
       const aside = document.querySelector("aside, nav, .sidebar, .side-nav") || document.body;
-      if (navBtn.parentElement !== aside) aside.prepend(navBtn);
+      if (navBtn.parentElement !== aside) aside.appendChild(navBtn);
     }
 
     if (!section) {
@@ -5247,7 +5223,7 @@ function updatePresenceCountsFromState(stateObj) {
             return `
               <div class="sp-online-chip">
                 <div>
-                  <strong>🇺🇿 🟢 ${escapeHtml(p.nick)}</strong>
+                  <strong>🟢 ${escapeHtml(p.nick)}</strong>
                   <span style="opacity:.85; margin-left:6px;">(RD: ${pr.rd} · BZ: ${pr.bz})</span>
                 </div>
                 <button type="button" class="sp-plus-btn" title="${escapeHtml(p.nick)} ni ${escapeHtml(selectedTc)} matchga taklif etish" data-quick-plus-invite="${escapeHtml(p.nick)}">+ Matchga taklif etish</button>
@@ -5289,8 +5265,8 @@ function updatePresenceCountsFromState(stateObj) {
   }
 
   function bindGlobalEvents() {
-    if (document.body.dataset.synergyAllEventsBound === "18") return;
-    document.body.dataset.synergyAllEventsBound = "18";
+    if (document.body.dataset.synergyAllEventsBound === "22") return;
+    document.body.dataset.synergyAllEventsBound = "22";
 
     document.addEventListener("change", (e) => {
       const compactSel = e.target.closest("[data-compact-tc-select='1']");
