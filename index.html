@@ -5576,14 +5576,9 @@ function updatePresenceCountsFromState(stateObj) {
           return true;
         });
       });
-      if (meaningful) scheduleRunAll();
+   if (meaningful) scheduleRunAll();
     });
     globalObserver.observe(document.body, { childList: true, subtree: true });
-  }
-    globalObserver.observe(document.body, {
-      childList: true,
-      subtree: true
-    });
   }
 
   bindGlobalEvents();
