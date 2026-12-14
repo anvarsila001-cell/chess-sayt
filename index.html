@@ -2026,9 +2026,8 @@ function updatePresenceCountsFromState(stateObj) {
   const BANNER_ID = "synergyCrownPromoBanner";
   const SUPABASE_TABLE = "tournament_champion_state";
 
-  // Rasm faylini loyiha papkasiga "crown-bg.avif" (yoki boshqa nom bilan) qo'ying
-  // va shu o'zgaruvchiga uning yo'lini yozing.
-  const CROWN_BANNER_IMAGE_URL = "./crown-bg.avif";
+  // Tashqi rasm fayli ishlatilmaydi; banner foni sof CSS + SVG orqali chiziladi.
+  const CROWN_BANNER_IMAGE_URL = "";
 
   const mem = {};
   let isLocking = false;
@@ -2036,6 +2035,7 @@ function updatePresenceCountsFromState(stateObj) {
   let cloudPullStarted = false;
   let lastBannerHtml = "";
   let lastProfileHtml = "";
+  let lastAdminBindAt = 0;
 
   function getVal(k) {
     try {
@@ -2389,42 +2389,52 @@ function updatePresenceCountsFromState(stateObj) {
     } catch (_) {}
   }
 
-  function getBannerBackgroundCss() {
-    const svgPattern = encodeURIComponent(`
-      <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-        <rect width="64" height="64" fill="rgba(251,191,36,0.05)"/>
-        <rect x="64" y="64" width="64" height="64" fill="rgba(251,191,36,0.05)"/>
-        <polygon points="32,14 38,26 52,24 42,35 45,49 32,42 19,49 22,35 12,24 26,26" fill="none" stroke="rgba(251,191,36,0.13)" stroke-width="1"/>
-        <polygon points="96,78 102,90 116,88 106,99 109,113 96,106 83,113 86,99 76,88 90,90" fill="none" stroke="rgba(251,191,36,0.13)" stroke-width="1"/>
-      </svg>
-    `);
-
+  function getBannerBeforeLayerCss() {
     const customUrl = String(CROWN_BANNER_IMAGE_URL || "").trim();
     if (customUrl) {
       const safe = customUrl.replace(/"/g, "%22");
       return `
-        background-color: #0e1318;
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+        pointer-events: none;
         background-image:
-          linear-gradient(155deg, rgba(12, 16, 20, 0.54), rgba(8, 10, 13, 0.76)),
-          url("${safe}"),
-          radial-gradient(circle at 50% 0%, rgba(251, 191, 36, 0.24), transparent 58%),
-          linear-gradient(155deg, rgba(36, 22, 6, 0.95), rgba(10, 6, 2, 0.99));
-        background-size: cover, cover, cover, cover;
-        background-position: center, center, center, center;
-        background-repeat: no-repeat, no-repeat, no-repeat, no-repeat;
+          linear-gradient(155deg, rgba(14, 10, 5, 0.56), rgba(8, 6, 3, 0.80)),
+          url("${safe}");
+        background-size: cover, cover;
+        background-position: center, center;
+        background-repeat: no-repeat, no-repeat;
       `;
     }
 
+    const richPattern = encodeURIComponent(`
+      <svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
+        <rect width="80" height="80" fill="rgba(251,191,36,0.045)"/>
+        <rect x="80" y="80" width="80" height="80" fill="rgba(251,191,36,0.045)"/>
+        <path d="M0 80 H160 M80 0 V160" stroke="rgba(251,191,36,0.07)" stroke-width="1"/>
+        <path d="M22 46 L26 28 L34 38 L40 24 L46 38 L54 28 L58 46 Z" fill="none" stroke="rgba(251,191,36,0.16)" stroke-width="1.2"/>
+        <circle cx="120" cy="120" r="22" fill="none" stroke="rgba(245,158,11,0.13)" stroke-width="1"/>
+        <path d="M120 102 L123.5 115.5 L137 119 L123.5 122.5 L120 136 L116.5 122.5 L103 119 L116.5 115.5 Z" fill="rgba(251,191,36,0.14)"/>
+      </svg>
+    `);
+
     return `
-      background-color: #130b05;
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background-color: #140c05;
       background-image:
-        radial-gradient(circle at 50% 0%, rgba(251, 191, 36, 0.28), transparent 58%),
-        radial-gradient(circle at 85% 85%, rgba(217, 119, 6, 0.22), transparent 50%),
-        linear-gradient(155deg, rgba(42, 24, 6, 0.95), rgba(10, 6, 2, 0.99)),
-        url("data:image/svg+xml,${svgPattern}");
-      background-size: cover, cover, cover, 128px 128px;
-      background-position: center, center, center, top left;
-      background-repeat: no-repeat, no-repeat, no-repeat, repeat;
+        radial-gradient(ellipse 75% 55% at 50% 0%, rgba(251, 191, 36, 0.30), rgba(180, 83, 9, 0.12) 55%, transparent 78%),
+        radial-gradient(circle at 12% 88%, rgba(245, 158, 11, 0.20), transparent 46%),
+        radial-gradient(circle at 90% 82%, rgba(217, 119, 6, 0.22), transparent 48%),
+        linear-gradient(160deg, rgba(46, 26, 7, 0.92), rgba(20, 12, 5, 0.96) 52%, rgba(10, 7, 3, 0.99)),
+        url("data:image/svg+xml,${richPattern}");
+      background-size: cover, cover, cover, cover, 160px 160px;
+      background-position: center, center, center, center, top left;
+      background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, repeat;
     `;
   }
 
@@ -2435,7 +2445,35 @@ function updatePresenceCountsFromState(stateObj) {
       st.id = STYLE_ID;
       (document.head || document.documentElement).appendChild(st);
     }
-    st.textContent = `
+    const nextCss = `
+      .synergy-count-locked {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 8px !important;
+        vertical-align: middle !important;
+        position: static !important;
+        top: auto !important;
+        left: auto !important;
+        right: auto !important;
+        bottom: auto !important;
+        margin-top: 0 !important;
+        margin-bottom: 0 !important;
+        transform: none !important;
+        transition: none !important;
+        animation: none !important;
+      }
+      .synergy-count-locked input[type="number"] {
+        display: inline-block !important;
+        vertical-align: middle !important;
+        position: static !important;
+        top: auto !important;
+        bottom: auto !important;
+        margin-top: 0 !important;
+        margin-bottom: 0 !important;
+        transform: none !important;
+        transition: none !important;
+        animation: none !important;
+      }
       #adminCrownInline {
         display: inline-flex !important;
         align-items: center !important;
@@ -2456,6 +2494,8 @@ function updatePresenceCountsFromState(stateObj) {
         top: auto !important;
         bottom: auto !important;
         transform: none !important;
+        transition: none !important;
+        animation: none !important;
       }
       #adminCrownInline input[type="checkbox"] {
         width: 15px;
@@ -2480,6 +2520,8 @@ function updatePresenceCountsFromState(stateObj) {
         top: auto !important;
         bottom: auto !important;
         transform: none !important;
+        transition: none !important;
+        animation: none !important;
       }
       #adminCrownTimeInput::placeholder {
         color: rgba(245, 245, 244, 0.5);
@@ -2541,16 +2583,25 @@ function updatePresenceCountsFromState(stateObj) {
         position: relative;
         overflow: hidden;
         margin: 14px 0 18px 0;
-        padding: 22px 24px;
-        border-radius: 16px;
-        border: 1px solid rgba(251, 191, 36, 0.78);
-        ${getBannerBackgroundCss()}
-        box-shadow: 0 14px 34px rgba(0, 0, 0, 0.58);
+        padding: 24px 26px;
+        border-radius: 18px;
+        border: 1px solid rgba(251, 191, 36, 0.85);
+        background-color: #140c05;
+        box-shadow:
+          0 18px 42px rgba(0, 0, 0, 0.65),
+          inset 0 1px 0 rgba(254, 243, 199, 0.24);
         color: #f5f5f4;
         opacity: 1 !important;
         visibility: visible !important;
         transition: none !important;
         animation: none !important;
+      }
+      #${BANNER_ID}::before {
+        ${getBannerBeforeLayerCss()}
+      }
+      #${BANNER_ID} > * {
+        position: relative;
+        z-index: 1;
       }
       #${BANNER_ID} img {
         display: none !important;
@@ -2569,18 +2620,19 @@ function updatePresenceCountsFromState(stateObj) {
         gap: 6px;
         padding-bottom: 14px;
         margin-bottom: 14px;
-        border-bottom: 1px solid rgba(251, 191, 36, 0.34);
+        border-bottom: 1px solid rgba(251, 191, 36, 0.36);
       }
       .synergy-crown-icon-big {
-        font-size: 34px;
+        font-size: 36px;
         line-height: 1;
+        filter: drop-shadow(0 4px 12px rgba(251, 191, 36, 0.35));
       }
       .synergy-crown-tour-name {
         margin: 0;
-        font-size: 21px;
+        font-size: 22px;
         font-weight: 800;
         color: #fffbeb;
-        text-shadow: 0 2px 8px rgba(0, 0, 0, 0.75);
+        text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
       }
       .synergy-crown-time-row {
         display: flex;
@@ -2592,8 +2644,8 @@ function updatePresenceCountsFromState(stateObj) {
       .synergy-time-pill {
         padding: 5px 12px;
         border-radius: 8px;
-        background: rgba(12, 16, 20, 0.80);
-        border: 1px solid rgba(251, 191, 36, 0.48);
+        background: rgba(15, 10, 5, 0.84);
+        border: 1px solid rgba(251, 191, 36, 0.50);
         color: #fde68a;
         font-size: 12px;
         font-weight: 600;
@@ -2604,10 +2656,11 @@ function updatePresenceCountsFromState(stateObj) {
         gap: 12px;
       }
       .synergy-crown-box {
-        padding: 12px 14px;
-        border-radius: 10px;
-        background: rgba(12, 16, 20, 0.76);
-        border: 1px solid rgba(251, 191, 36, 0.34);
+        padding: 13px 15px;
+        border-radius: 12px;
+        background: rgba(15, 10, 5, 0.80);
+        border: 1px solid rgba(251, 191, 36, 0.36);
+        box-shadow: inset 0 1px 0 rgba(251, 191, 36, 0.12);
       }
       .synergy-crown-box-label {
         font-size: 11px;
@@ -2632,25 +2685,26 @@ function updatePresenceCountsFromState(stateObj) {
         align-items: center;
         padding: 4px 10px;
         border-radius: 999px;
-        background: rgba(251, 191, 36, 0.2);
-        border: 1px solid rgba(251, 191, 36, 0.44);
+        background: rgba(251, 191, 36, 0.22);
+        border: 1px solid rgba(251, 191, 36, 0.45);
         color: #fffbeb;
         font-size: 12px;
         font-weight: 600;
       }
       .synergy-schedule-box {
         margin-top: 12px;
-        padding: 12px 14px;
-        border-radius: 10px;
-        background: rgba(12, 16, 20, 0.78);
-        border: 1px solid rgba(251, 191, 36, 0.34);
+        padding: 13px 15px;
+        border-radius: 12px;
+        background: rgba(15, 10, 5, 0.82);
+        border: 1px solid rgba(251, 191, 36, 0.36);
+        box-shadow: inset 0 1px 0 rgba(251, 191, 36, 0.12);
       }
       .synergy-pair-card {
         padding: 10px 12px;
         margin-top: 8px;
         border-radius: 8px;
-        background: rgba(18, 22, 28, 0.80);
-        border: 1px solid rgba(251, 191, 36, 0.26);
+        background: rgba(24, 15, 7, 0.84);
+        border: 1px solid rgba(251, 191, 36, 0.28);
       }
       .synergy-pair-header {
         display: flex;
@@ -2672,7 +2726,7 @@ function updatePresenceCountsFromState(stateObj) {
         padding: 6px 8px;
         border-radius: 6px;
         border: 1px solid rgba(251, 191, 36, 0.38);
-        background: rgba(12, 16, 20, 0.88);
+        background: rgba(13, 10, 4, 0.9);
         color: #fffbeb;
         font-size: 11px;
         font-weight: 700;
@@ -2743,6 +2797,9 @@ function updatePresenceCountsFromState(stateObj) {
         margin-bottom: 0;
       }
     `;
+    if (st.textContent !== nextCss) {
+      st.textContent = nextCss;
+    }
   }
 
   function isReallyVisible(el) {
@@ -3352,7 +3409,41 @@ function updatePresenceCountsFromState(stateObj) {
     return cbs[0].parentElement;
   }
 
+  function lockNumberCountRow() {
+    const numInputs = Array.from(document.querySelectorAll('input[type="number"]'));
+    for (const ni of numInputs) {
+      const row = ni.closest("div, label, p, span") || ni.parentElement;
+      if (!row || row === document.body) continue;
+      if (!row.classList.contains("synergy-count-locked")) {
+        row.classList.add("synergy-count-locked");
+      }
+      if (ni.dataset.synergyNumBound !== "1") {
+        ni.dataset.synergyNumBound = "1";
+        const keepSteady = () => {
+          ni.style.position = "static";
+          ni.style.top = "auto";
+          ni.style.bottom = "auto";
+          ni.style.transform = "none";
+          if (row && row !== document.body) {
+            row.style.position = "static";
+            row.style.top = "auto";
+            row.style.bottom = "auto";
+            row.style.transform = "none";
+          }
+        };
+        ni.addEventListener("input", keepSteady);
+        ni.addEventListener("change", keepSteady);
+      }
+    }
+  }
+
   function bindAdminControls() {
+    const now = Date.now();
+    if (now - lastAdminBindAt < 180) return;
+    lastAdminBindAt = now;
+
+    lockNumberCountRow();
+
     const oldEndInput = document.getElementById("adminCrownEndInput");
     if (oldEndInput) oldEndInput.remove();
 
